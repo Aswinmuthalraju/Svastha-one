@@ -336,6 +336,44 @@ Before prescribing fixes, let me name the exact problems found:
 
 ---
 
+#### A.3.7 Digital & Hybrid Treatment Consent Forms (Digital Sign + Print/Upload Scan)
+
+**What it is:** A **Digital Consent Form** is an electronic document through which a patient gives permission to a dentist to perform a particular treatment after understanding its **risks, benefits, and alternatives**. Instead of relying only on paper, the patient can sign digitally on a mobile phone or tablet — **or** sign a downloaded/printed copy that staff scan and upload back into the app.
+
+**Why support both paths (Hybrid Workflow):**
+- Many patients and chairside workflows prefer fast digital signing on a tablet or the patient's own phone.
+- At the same time, some older patients, complex surgical cases, or clinics without a spare tablet still prefer a physical paper signature. Supporting **both** digital signing and printable download + scanned upload ensures zero friction in any real clinic.
+
+**Where it lives:** Inside the individual patient record (`/app/patients/:id`) as a **"Consent Forms"** section/tab (linked to the specific treatment/procedure), and in the Patient Portal (`/p`) when sent to the patient's phone.
+
+**How Both Signing Paths Work:**
+
+1. **Creation (`dentist`, or `owner` with `is_dentist = true`):**
+   - Dentist clicks **"New Treatment Consent"** on the patient's record and selects a procedure template (e.g., *Root Canal Treatment, Tooth Extraction, Dental Implant, Crown & Bridge, Orthodontic Treatment*, or custom) in English or Tamil.
+   - The form pre-fills Clinic Name, Patient Name/ID, Dentist Name + Qualification, Procedure Name, and clear plain-language **Risks, Benefits, and Alternatives**.
+
+2. **Path A — Digital Signature (Phone or Tablet):**
+   - **Chairside Tablet / Kiosk:** Dentist (or Receptionist) opens **"Sign on This Device"**, hands the tablet/screen to the patient, patient checks *"I have understood the risks, benefits, and alternatives"*, draws their signature on the touch signature pad, and taps **Confirm & Sign**.
+   - **Patient's Own Mobile Phone:** System generates a secure one-time link / QR code (or sends via WhatsApp if consented) to `/p/consent/:token`. The patient reviews the risks/benefits/alternatives on their phone and signs digitally.
+   - **Result:** System captures the signature image + timestamp + signing method (`digital_tablet` / `digital_phone`), locks the consent form, and generates a **Signed Consent PDF** stored permanently in the patient's record.
+
+3. **Path B — Download Ready Document, Sign on Paper & Upload Scan:**
+   - Dentist or Receptionist clicks **"Download Printable Consent PDF"** to get a clean, clinic-branded, ready-to-sign document pre-filled with the patient's details, procedure, risks/benefits/alternatives, and signature/date lines.
+   - Patient signs the printed paper copy physically.
+   - **Receptionist or Dentist** clicks **"Upload Signed Scan"** on that exact consent record and uploads the scanned PDF or photo.
+   - **Result:** System attaches the scanned file to that consent record, marks status as `signed_paper_uploaded`, logs who uploaded it and when, and locks it in the patient's record.
+
+**Role & Compliance Rules:**
+- **Who creates/selects treatment consent:** `dentist` (or `owner` with `is_dentist = true`) — explaining clinical risks, benefits, and alternatives is a clinical duty.
+- **Who can hand over / print / send phone link / upload scanned paper copy:** `dentist` and `receptionist` (`front_desk`).
+- **Who can view signed consent PDFs:** `dentist`, `owner`, `receptionist`, and **Patient** (in `/p` Patient Portal).
+- **Who can delete a signed consent form:** **Only `admin`** (per `A.6`). If a form was drafted for the wrong procedure *before* signing, it can be marked `voided`; once signed, it is immutable to clinic staff.
+
+**Data model notes (for implementation):**
+- New table: `consent_forms (id, clinic_id, patient_id, treatment_id, dentist_id, template_key, title, risks_text, benefits_text, alternatives_text, lang, status ['pending'|'signed_digital'|'signed_paper_uploaded'|'voided'], sign_method, signature_data_path, pdf_doc_id, signed_at, uploaded_by, created_at)`
+
+---
+
 ### A.4 Receptionist / Front Desk (`front_desk`) — Full Role-Specific Experience
 
 **Who they are:** The receptionist. Their day is: booking patients, checking them in, moving them through the queue, calling non-responders, and managing patient onboarding and consent. They are operationally focused and have no clinical or administrative authority.
@@ -618,7 +656,7 @@ Every seeded clinic should have enough realistic records to fill all tables, cha
 - **Patients (15–25 per clinic):** Mix of ages, genders, preferred languages (`en`, `ta`, `hi`), and WhatsApp consent states (including 3–5 patients *without* consent so Receptionist's "Patients without WhatsApp consent" card is populated, and lab PDFs trigger "Ready to Print" instead of WhatsApp send).
 - **Queue, Appointments & No-Show Tracking:** Patients distributed across all states (`booked`, `arrived`, `in_consult`, `done`, `no_show`), including **2–3 repeat `no_show` patients** with permanent No-Show timeline entries so Owner's Today Overview, Reports No-Show Breakdown, and Locations colour thresholds are populated.
 - **Treatments & Sitting Gaps:** Multi-sitting procedures (RCT, Crown, Scaling, Extraction, Implant) — including **2–3 active treatments missing a next sitting date** so Dentist's *"Treatments needing a date"* widget and Owner's *"Data health"* alert trigger naturally.
-- **Medical Records & Odontogram Sample Data:** Prescriptions, clinical notes (including an Addendum/Correction example), sample uploaded attachments, plus **pre-populated Odontogram tooth conditions** (e.g., Filled: `16, 26` | Crown: `36` | Missing: `48` | RCT Needed: `14`) for the 3D Tooth Chart section.
+- **Medical Records, Odontogram & Consent Forms Sample Data:** Prescriptions, clinical notes (including an Addendum/Correction example), sample uploaded attachments, **pre-populated Odontogram tooth conditions** (e.g., Filled: `16, 26` | Crown: `36` | Missing: `48` | RCT Needed: `14`), and **sample Consent Forms** across all states (`pending` awaiting signature, `signed_digital` with generated PDF, and `signed_paper_uploaded` with attached scan).
 - **In-House Lab Orders & Result PDFs (Sets 2 & 3):** Sample `lab_orders` across all statuses (`requested`, `in_progress`, `completed` with generated sample Lab Report PDFs attached to patient records, and 1 `Urgent` order) so Dentist, Lab, Receptionist, Owner, and Patient Portal views can all be tested immediately.
 - **Post-Op Check-Ins & Call-Today List:** At least 2–3 patients who replied `"2"` (pain/swelling flag) so Dentist's post-op priority section and Receptionist's Call-today badge are active.
 - **Recalls & Messages:** Active recall rules (6-month cleaning, crown check), scheduled upcoming recalls, and a full WhatsApp message log (~72% quota used on one clinic to test the 70% quota warning).
@@ -634,7 +672,7 @@ Every seeded clinic should have enough realistic records to fill all tables, cha
 2. Database migrations:
    - Plan name migration (`starter→core`, `growth→retain`) + sync canonical plan names/pricing
    - Add `admin` and `lab` roles; add `is_dentist` flag on `owner` memberships
-   - Add `lab_orders` table and `tooth_conditions` table (schema slot for Odontogram)
+   - Add `lab_orders` table, `consent_forms` table, and `tooth_conditions` table (schema slot for Odontogram)
 3. Enforce **Admin-only deletion** (`A.6`) across all backend routes & UI (replace non-admin delete with Addendum / Cancel / Status actions)
 4. Replace `/` marketing landing page with the single-section **Greeting & Onboarding Entry** + First-Time Onboarding Wizard (creating `admin`, `owner` + `is_dentist`, `dentist`, `receptionist`, `lab`)
 5. Fix UI/permission mismatch — stop rendering clinical write forms to Receptionist/Lab on patient records
@@ -644,22 +682,23 @@ Every seeded clinic should have enough realistic records to fill all tables, cha
 7. Build **Admin Workspace** (Setup checklist, branding, mini-site editor, templates, CSV import, full plan override, branch create/delete, record deletion)
 8. Implement **Owner `is_dentist` dual-capability** view + **No-Show Patient Record Tracking** (`A.2.7`) in Today, Patient Timeline, Reports, and Locations
 9. Build **In-House Lab Flow** (`A.3.6` + `A.5`): Dentist "Send to Lab" → Lab Queue (`/app/lab`) → Result entry + Lab Report PDF generation → Patient Record + Patient Portal + WhatsApp/Print delivery
-10. Role-specific Today views & Role-specific Personal Settings (`/app/my-settings` for all 5 roles)
-11. Odontogram (3D Interactive Tooth Chart) section placeholder in Dentist's patient record view
-12. Explicit 403 messages per role ("ask the owner" / "requires Admin access")
+10. Build **Digital & Hybrid Treatment Consent Forms** (`A.3.7`): Procedure templates (EN/TA), digital signature pad (tablet/phone link), printable PDF download, scanned paper upload, and locked Signed Consent PDF storage
+11. Role-specific Today views & Role-specific Personal Settings (`/app/my-settings` for all 5 roles)
+12. Odontogram (3D Interactive Tooth Chart) section placeholder in Dentist's patient record view
+13. Explicit 403 messages per role ("ask the owner" / "requires Admin access")
 
 ### Phase 3: Rich Sample Data
-13. Expand seed script (`npm run reset`) with 1-clinic, 2-clinic, and 3-clinic owner sets, `admin` & `lab` logins, `is_dentist` true/false owners, `no_show` history, `lab_orders` + PDFs, and Odontogram sample data
+14. Expand seed script (`npm run reset`) with 1-clinic, 2-clinic, and 3-clinic owner sets, `admin` & `lab` logins, `is_dentist` true/false owners, `no_show` history, `lab_orders` + PDFs, `consent_forms` (digital + paper scan), and Odontogram sample data
 
 ### Phase 4: Language & Responsive (can partially parallel Phase 2/3)
-14. String extraction into `lib/i18n.js`
-15. Responsive fixes — table scrolling, queue mobile tabs, 27"+ large-screen max-width, Electron/Web/Phone hero scaling
-16. Tamil translations + UI toggle (after native speaker review)
+15. String extraction into `lib/i18n.js`
+16. Responsive fixes — table scrolling, queue mobile tabs, 27"+ large-screen max-width, Electron/Web/Phone hero scaling
+17. Tamil translations + UI toggle (after native speaker review)
 
 ### Phase 5: Polish
-17. Dentist Education notification badge (drafts awaiting approval)
-18. Owner multi-location upsell teaser in Settings
-19. Final cross-check: prices, features, and promises match landing page docs
+18. Dentist Education notification badge (drafts awaiting approval)
+19. Owner multi-location upsell teaser in Settings
+20. Final cross-check: prices, features, and promises match landing page docs
 
 ---
 
@@ -673,6 +712,7 @@ Every seeded clinic should have enough realistic records to fill all tables, cha
 | Today: Business overview (revenue, no-show stats) | ✅ Setup Checklist | ✅ Full | ❌ | ❌ | ❌ | Revenue & no-show KPIs belong to Owner |
 | No-Show tracking (mark + patient timeline + owner reports) | ✅ + Delete | ✅ Reports & Locations | ✅ View timeline | ✅ Mark & Call Today | ❌ | Tracks chair loss and surfaces repeat no-shows to Owner |
 | Write medical records / Rx / Odontogram (3D Tooth Chart) | ❌ (setup only) | ✅ Only if `is_dentist = true` | ✅ Full (+ Addendum) | ❌ View list only | ❌ | Clinical documentation requires a Dentist profile |
+| Treatment Consent Forms (Digital sign + Print/Upload scan) | ✅ + Delete | ✅ Create if `is_dentist = true` / View PDF | ✅ Create, Sign, Print & Upload | ✅ Print, Phone Link, Upload Scan & View | ❌ | Supports both chairside/phone digital sign and physical paper scan |
 | Lab Requests (Send to Lab) | ❌ | ✅ Only if `is_dentist = true` | ✅ Create from patient | ❌ | ❌ | Only clinicians order diagnostic/lab work |
 | Lab Queue, Result Entry & Lab Report PDF | ❌ | ✅ View results | ✅ View results | ✅ View/Print PDF | ✅ Process & Publish PDF | Zero-mismatch order routing + automatic patient PDF delivery |
 | Approve education articles | ✅ Full pipeline | ✅ Only if `is_dentist = true` + qual | ✅ With qualification | ❌ | ❌ | Requires a qualified dental professional |
