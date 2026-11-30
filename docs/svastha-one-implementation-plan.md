@@ -1,6 +1,6 @@
 # Svastha One — Detailed Implementation Plan
 
-> **Last updated:** 30 Nov 2026 — Added: Owner dual-mode (Normal / Administrator), role-specific settings pages, landing page isolation, Odontogram section placeholder, rich sample data plan.
+> **Last updated:** 30 Nov 2026 — Updated with: Separate `admin` account (breaking Admin out of Owner into 4 core clinic roles: `admin` / `owner` / `dentist` / `receptionist`), Owner clinical vs non-clinical (`is_dentist`) capability, Admin-only record deletion, No-show patient record tracking, In-house `lab` role + automated Lab Request → Result → Patient PDF workflow, Role-specific settings pages, Greeting & Onboarding Wizard, Odontogram placeholder, and rich sample data plan.
 
 > **Scope of this document:** No code is written here. This is a plan of *what* to change, *why*, and *how* to think about each decision before a single line is touched.
 
@@ -64,11 +64,13 @@
 **The 5 Steps:**
 1. **Clinic Identity & Branding:** Clinic name, city, phone, address, logo upload, brand accent colour, default clinic language. *(Why: immediately personalizes the app to the clinic before anyone logs in.)*
 2. **Plan & Module Selection:** Choose `Core`, `Retain`, or `Multi-Location` (+ Discover/Studio flags if enabled). *(Why: sets the exact feature gates the clinic paid for.)*
-3. **Owner Account Creation:** Owner's full name, email, and password. *(Why: establishes the primary `['*']` account that controls Normal Mode and Administrator Mode.)*
-4. **Staff Accounts & Role Permissions:** Add Dentists (name, qualification, State Dental Council Reg No., temporary password) and Front Desk staff (name, temporary password). Each role shows a clear summary of **View vs Edit** permissions (e.g., *"Dentist: can write medical records, approve education, view odontogram; cannot change billing or team"*), plus optional per-member capability toggles where applicable. *(Why: makes permission assignment transparent and prevents accidental over-privileging during setup.)*
-5. **Hours, Reminders & Finish:** Opening hours, appointment slot length, reminder timing, post-op check-in hours, recall fee, and an optional toggle to load starter/demo data for staff training. Clicking **"Finish & Launch"** marks onboarding complete and signs straight into **Owner Administrator Mode** (with the setup checklist ready for final review).
+3. **Admin & Owner Account Creation:**
+   - **Clinic Administrator (`admin`) account:** Dedicated Svastha setup/support account (separate from the clinic owner) used for structural setup, branding, data imports, and record deletion.
+   - **Clinic Owner (`owner`) account:** Owner's full name, email, password, plus **"Is the Owner also a practising Dentist?" (`is_dentist`)** toggle. If checked, prompts for their BDS/MDS qualification and State Dental Council Reg No. *(Why: establishes separate `admin` and `owner` accounts from day one, and immediately handles dentist-owners vs non-clinical owners.)*
+4. **Staff Accounts & Role Permissions:** Add **Dentists** (name, qualification, State Dental Council Reg No., temporary password), **Receptionists / Front Desk** (`front_desk`, temporary password), and optional **In-House Lab Assistants** (`lab`, temporary password — if the clinic has an internal lab). Each role shows a clear summary of **View vs Edit vs Delete** permissions (explicitly noting that **only `admin` can delete records**). *(Why: makes permission assignment transparent and prevents accidental over-privileging during setup.)*
+5. **Hours, Reminders & Finish:** Opening hours, appointment slot length, reminder timing, post-op check-in hours, recall fee, and an optional toggle to load starter/demo data for staff training. Clicking **"Finish & Launch"** marks onboarding complete and signs straight into the **Admin Setup Checklist** for final review.
 
-**Security note:** Once onboarding is marked complete, the `/onboarding` route locks itself permanently so nobody can re-run first-time setup on a live clinic. Future structural changes happen inside **Owner Administrator Mode** (see A.2.6).
+**Security note:** Once onboarding is marked complete, the `/onboarding` route locks itself permanently so nobody can re-run first-time setup on a live clinic. Future structural changes or record deletions happen via the separate **`admin` account** (see `A.0-Admin`).
 
 ---
 
@@ -95,13 +97,41 @@ Before prescribing fixes, let me name the exact problems found:
 **Currently:** The sidebar already shows `user.name` and `roleLabel` in the footer — but it is small, secondary text below the Sign out button. It is easy to miss and there is no colour distinction between roles.
 
 **What to change:**
-- Make the role label a coloured chip with a distinct colour per role:
-  - `Owner` → primary teal chip (matches the main CTA colour)
+- Make the role label a coloured chip with a distinct colour per role across all **5 clinic roles** (4 core roles: `admin`, `owner`, `dentist`, `receptionist`/`front_desk`, plus optional `lab` when the clinic has an in-house lab):
+  - `Admin` → deep indigo/violet chip (system setup, branding, record deletion)
+  - `Owner` → primary teal chip (clinic business & operations; shows `+ Dentist` sub-badge if `is_dentist = true`)
   - `Dentist` → blue chip (clinical, calm)
-  - `Front desk` → amber chip (operational, warm)
+  - `Receptionist` (`front_desk`) → amber chip (operational, warm)
+  - `Lab` (`lab`) → emerald/slate-green chip (diagnostic & lab workflow)
 - The chip should appear in the topbar on mobile as well, so a staff member picking up a shared device always knows whose account is active.
 
-**Why these colours:** They match the semantic meaning without hierarchy judgement — no role is "better", just different. The chips are purely informational.
+**Why these colours:** They match the semantic meaning without hierarchy judgement — no role is "better", just different. The chips are purely informational and immediately distinguish `Admin` from `Owner` and clinical/lab staff.
+
+---
+
+### A.0-Admin — Separate Administrator (`admin`) Account (Broken Out From Owner)
+
+**What it is:** A dedicated **`admin` role** with its own login credentials, completely separated from the `owner` account. Each clinic now has **4 core roles** (`admin`, `owner`, `dentist`, `receptionist` / `front_desk`), plus the optional `lab` role.
+
+**Why break `admin` out from `owner`:**
+- Previously, we considered a toggle inside the `owner` login. However, mixing Svastha's system/setup controls with the clinic owner's daily account creates real risk: an owner could accidentally toggle into Admin controls, alter branding/templates, overwrite imported data, or delete patient records.
+- Separating `admin` into its own account means:
+  - **Svastha team / Clinic Admin (`admin`)** handles custom clinic setup, branding, mini-site configuration, WhatsApp templates, initial data import, plan overrides, branch creation/deletion, and **all record deletions** (the *only* role allowed to delete records — see `A.6`).
+  - **Clinic Owner (`owner`)** gets a clean, safe, business-focused account without destructive system controls.
+  - **Audit trail clarity:** Every setup change or record deletion in the Activity Log is explicitly attributed to `admin`, never blurred with `owner` daily actions.
+
+**What the `admin` Account Sees & Controls:**
+
+| Section | What it Does | Why `admin`-Only |
+|---|---|---|
+| **Clinic Setup Checklist** | Progress tracker of all onboarding tasks (logo ✅, staff added ✅, templates configured ✅, etc.). | Guides the Svastha setup team during build/onboarding. |
+| **Clinic Branding & Mini-Site Editor** | Upload clinic logo, set accent colour, edit clinic public mini-site description, services, photos. | Setup/build configuration — owners should not accidentally break their site mid-month. |
+| **WhatsApp Template Manager** | Inspect and toggle active templates in English/Tamil/Hindi. | Configured during setup; prevents accidental template edits. |
+| **Staff Credential Verification** | Audit which dentists have Council Reg No. recorded vs missing. | Compliance verification during setup. |
+| **Data Import / Initial Load** | Bulk CSV patient import during onboarding. | One-time action; must never be triggered casually by clinic staff. |
+| **Plan & Billing (Full Override)** | Set plan code (`core`, `retain`, `multi`), apply founding-offer discount, adjust trial dates. | Svastha-managed commercial controls. |
+| **Locations Manager (Create/Delete)** | Add or delete clinic branches (requires typing clinic name to confirm). | Structural/destructive change. |
+| **Record Deletion Authority** | The **only** role that sees Delete buttons on patient records, prescriptions, documents, lab results, and appointments (with mandatory reason + audit log). | Enforces `A.6` (zero accidental or unauthorized clinical deletions). |
 
 ---
 
@@ -169,74 +199,40 @@ Before prescribing fixes, let me name the exact problems found:
 
 ---
 
-### A.2.6 Owner Dual-Mode Toggle: Normal Mode ↔ Administrator Mode
+### A.2.6 Owner as a Dentist vs Non-Clinical Owner (`is_dentist` Capability)
 
-**What it is:** The owner account has a persistent mode toggle — a toggle/switch visible at the top of their sidebar or header — allowing them to flip between two distinct experiences:
+**The problem:** In many clinics, the clinic **owner is also a practising dentist** (e.g., Dr. Priya owns the clinic and treats patients daily). In other clinics (multi-branch or investor-owned), the **owner is not a dentist** at all. Treating every owner identically either blocks a dentist-owner from writing prescriptions/odontograms, or illegally/dangerously lets a non-dentist owner write clinical records and approve medical education content.
 
-| Mode | Label | Who Uses It | Colour Signal |
-|---|---|---|---|
-| Normal Mode | 🏥 Clinic Mode | Owner during daily operations | Teal (same as now) |
-| Administrator Mode | ⚙️ Admin Mode | Svastha team during setup / us visiting the clinic | Deep violet / indigo |
+**Plan — add an `is_dentist` capability flag on the Owner's membership:**
+- Each `owner` membership has `is_dentist` (`true` / `false`), set during onboarding or by `admin` in Team/Credential settings.
+- **When `owner` has `is_dentist = true` (Practising Dentist-Owner):**
+  - They see a clean workspace switcher (**Business View / Chairside View**) or combined nav so they can run the business *and* treat patients under one login.
+  - Clinical permissions unlocked: Write/edit prescriptions & clinical notes, use the **Odontogram (3D Tooth Chart)**, send **Lab Requests**, and approve Education articles (provided their `qualification` + `council_reg` are recorded).
+  - Sidebar badge shows `Owner + Dentist`.
+- **When `owner` has `is_dentist = false` (Non-Clinical Owner):**
+  - They see **business, operations, reports, team, recalls, messages, and settings** — plus read-only visibility into patient visit timelines, no-show counts, and lab status.
+  - Clinical write actions (writing prescriptions, annotating Odontogram teeth, ordering lab tests, approving clinical education articles) are **hidden/disabled** with a clear message: *"Clinical actions require a Dentist profile."*
 
-**Why this exists:**
-When we (the Svastha team) do the initial setup for a clinic, we are configuring the product for them — uploading their logo, setting brand colours, writing their initial education articles, configuring their public mini-site, setting up their staff accounts. We do this *logged in as the owner account* because the owner account has `['*']` permissions. But right now, all of that configuration work is mixed in with the owner's day-to-day UI. The two modes separate "I am running my clinic today" from "we are setting this clinic up / making a change to its structure."
-
-**Why a toggle rather than a separate login:** We do not want a separate "super-admin" login that the owner can stumble upon. The owner already trusts us with their account during setup. A clearly labelled toggle inside the owner account is simpler, more transparent, and does not require additional authentication infrastructure.
-
----
-
-#### Normal Mode — What the Owner Sees
-
-This is the default mode. Everything described in A.2.1–A.2.5 above applies here. It is the operational, day-to-day owner experience.
-
-**Default landing:** Today Overview (business pulse — revenue, health, calls).
-
-Sections visible in Normal Mode:
-- Today overview
-- Appointments
-- Queue
-- Patients
-- Reports
-- Recalls
-- Messages
-- Education (if on Retain/Discover plan)
-- Team management
-- Settings (clinic profile, hours, reminders, plan & billing)
-- My settings (personal — see A.5)
-- All Locations (if multi-branch)
+**Why this is the cleanest solution:** One `owner` role with a verified `is_dentist` flag avoids creating duplicate accounts for a solo practitioner, while strictly protecting clinical compliance when the owner is a business-only proprietor.
 
 ---
 
-#### Administrator Mode — What the Svastha Team Does
+### A.2.7 No-Show Patient Record Tracking (Clinic-Wide → Owner Visibility)
 
-**Visual distinction:** When Administrator Mode is active, the sidebar gets a colour change (deep indigo/violet border or header), and a banner reads: *"You are in Administrator Mode. Changes here affect how the clinic app is built and presented."* This prevents the owner from accidentally landing here and changing things they should not.
+**What it is:** Full lifecycle tracking whenever a booked patient does **not show up** for their appointment (`no_show`).
 
-**Default landing in Admin Mode:** A "Clinic Setup" overview page showing completion status of all setup tasks.
+**Why:** Previously, a missed appointment just sat as `no_show` in the appointment table without updating the patient's permanent record or surfacing clearly to the owner. For a clinic owner, repeat no-shows waste chair time and hide lost revenue.
 
-Sections and features visible only in (or most relevant during) Administrator Mode:
-
-| Section | What it Does | Why Admin-Only |
-|---|---|---|
-| **Clinic Branding** | Upload clinic logo, set brand accent colour (from a fixed palette), set clinic tagline. | Branding is a setup action, not a daily operation. Owner should not randomly change their logo mid-month. |
-| **Public Mini-Site Editor** | Edit the clinic's patient-facing public page (description, services offered, photos, opening hours for public display). Different from app settings. | A setup + periodic-update task. Presenting it in Normal Mode would clutter the owner's daily view. |
-| **Education content (full manage)** | Full CRUD on education articles, approval workflow, publishing. | In Normal Mode, the owner sees education under a simplified view. In Admin Mode, they see the full edit/approve/publish pipeline as we set it up for them. |
-| **WhatsApp Template Manager** | View which message templates are active, see template text in English/Tamil/Hindi, toggle on/off. | Templates are configured during setup. Owners do not change these daily. |
-| **Staff Credential Verification Panel** | Quickly see which dentists have council reg numbers recorded vs missing. Badge warning if any are missing. | A setup-completion checklist item. Not needed after setup. |
-| **Data Import / Initial Load** | Paste or upload a CSV of existing patients to bulk-onboard. | One-time action at setup. Must never be accidentally triggered after go-live. |
-| **Clinic Setup Checklist** | A progress tracker of all setup tasks (logo ✅, staff added ✅, templates configured ✅, etc.) with a "Setup complete" confirmation that hides the checklist in Normal Mode. | Guides the Svastha team during setup. Once complete, the owner should never see it again. |
-| **Plan & Billing (full)** | Full plan management including editing plan code in the DB, manually applying founding-offer discount, setting trial end date. | These are admin-level controls we manage on behalf of the clinic. The owner sees a read-only plan summary in Normal Mode. |
-| **Locations Manager (create/delete)** | Add a new location, delete a location (with data-protection warning), assign staff to locations. | Adding/removing locations is an infrastructure change, not a daily operation. |
-
-> [!WARNING]
-> **Data Import and Location deletion are destructive or irreversible actions.** They must only appear in Administrator Mode, and each must have a confirmation step with the clinic name typed in (similar to GitHub's repo-delete confirmation). Never show these in Normal Mode.
-
-**How the toggle works:**
-- A mode toggle switch in the sidebar header (above the nav items) with label "Clinic Mode / Admin Mode"
-- State stored in the owner's session (not a cookie — it resets on logout so the owner always starts in Normal Mode)
-- When Admin Mode is active: sidebar header turns indigo, a banner appears at the top of every page, and the extra admin nav items appear
-- When Normal Mode is active: standard teal sidebar, no banner, admin-only nav items are hidden
-
-**Why session storage (not cookie) for mode:** We want the owner to always start in Normal Mode when they log in fresh. If the mode were stored in a cookie, an owner could accidentally be in Admin Mode without realising it after a previous setup session.
+**How it works across roles:**
+1. **Receptionist (`front_desk`) marks `No-Show`:** On Today/Queue/Appointments, marking a patient as `no_show` (with an optional reason like *"Unreachable"* or *"Reschedule requested"*) automatically:
+   - Appends a permanent **`No-Show` event** to that patient's medical/visit timeline (cannot be deleted except by `admin`).
+   - Increments the patient's visible **`No-Show Count`** badge (e.g., `2 no-shows`).
+   - Adds the patient to **Call Today** (if Retain plan) so Receptionist follows up to rebook.
+2. **Dentist sees context:** On the patient record, the dentist sees the patient's no-show history so they know if a multi-sitting treatment (like an RCT) is slipping.
+3. **Owner sees the business impact:**
+   - **Owner's Today Overview** shows today's **No-Shows** count alongside Recovered Revenue.
+   - **Reports (`/app/reports`)** includes a dedicated **No-Show Breakdown**: overall no-show rate, no-shows by branch, no-shows by dentist, and a **"Repeat No-Show Patients (2+)"** list so the owner can spot patterns and enforce booking policies (e.g., confirmation calls).
+   - **All Locations (`/app/locations`)** highlights branch no-show rates with colour thresholds (green < 10%, amber 10–20%, red > 20%).
 
 ---
 
@@ -255,18 +251,18 @@ Sections and features visible only in (or most relevant during) Administrator Mo
 
 **Why:** A dentist opening the app between patients needs clinical information fast. Revenue dashboards are distracting and irrelevant to patient care decisions.
 
-#### A.3.2 Medical Records (`records` permission)
-**What it is:** Write prescriptions, notes, reports; upload X-rays and images; delete records.
+#### A.3.2 Medical Records (`records` permission — No Delete)
+**What it is:** Write prescriptions, notes, reports; upload X-rays and images.
 
-**Currently:** The patient record page renders all record forms for everyone who can view the patient (including front desk), but the `POST` endpoints reject non-`records` users with a 403. This means a front desk staff member sees the form, fills it out, submits, and gets an error.
+**Currently:** The patient record page renders all record forms for everyone who can view the patient (including front desk), but the `POST` endpoints reject non-`records` users with a 403. Also, dentists/owners currently see a delete button on records.
 
-**Plan — fix the UI/permission mismatch:**
-- The prescription/note form, upload form, and delete button must only be **rendered** for roles with `records` permission (`dentist` and `owner`).
-- For `front_desk` viewing a patient record, those sections should be replaced with a read-only view: *"Records are added by the clinic's dentist."*
-- The read-only list of existing documents remains visible to front desk (they need to know a prescription was written, to tell the patient).
-- The "Open" link for existing documents stays accessible to front desk — they need it to verify documents exist and show patients. Only the **create** forms and **delete** button are removed.
+**Plan — fix the UI/permission mismatch & enforce Admin-only deletion:**
+- The prescription/note form and upload form must only be **rendered** for roles with clinical record-writing permission (`dentist`, or `owner` with `is_dentist = true`).
+- **Remove the Delete button for Dentists, Owners, Receptionists, and Lab.** If a dentist makes a mistake on a note or prescription, they can **add an Addendum / Correction note** (preserving the original record) or flag it for `admin` deletion. Only **`admin`** can permanently delete records (see `A.6`).
+- For `front_desk` (Receptionist) viewing a patient record, write sections should be replaced with a read-only view: *"Records are added by the clinic's dentist."*
+- The read-only list of existing documents and lab reports remains visible to Receptionist (they need to know a prescription or lab report is ready to hand over/print for the patient).
 
-**Why:** Showing forms that reject input is a broken UX. It confuses staff and creates support noise. The records list being visible to front desk is intentional — they handle patient questions like "where is my prescription?" — but writing records is a clinical act.
+**Why:** Showing forms that reject input is a broken UX, and allowing non-admin staff to delete clinical records creates medical-legal and DPDP compliance risk.
 
 #### A.3.3 Education Content (`/app/content`) — Dentist as Clinical Gatekeeper
 **What it is:** Draft, edit, and approve educational articles for the clinic's public website.
@@ -327,7 +323,20 @@ Sections and features visible only in (or most relevant during) Administrator Mo
 
 ---
 
-### A.4 Front Desk — Full Role-Specific Experience
+#### A.3.6 Sending Lab Requests (Dentist → In-House Lab)
+
+**What it is:** A structured **"Request Lab Test"** action directly inside the patient's record (`/app/patients/:id`), available to `dentist` (and `owner` with `is_dentist = true`).
+
+**How it prevents mismatches:**
+- The dentist clicks **"Send to Lab"** *from inside the patient's record*, so `patient_id`, patient name, age/phone, and `dentist_id` are **automatically bound** — the dentist never types a patient name manually.
+- The dentist selects the **Test / Work Type** (e.g., *IOPA X-Ray, OPG, CBCT, Blood Sugar / HbA1c, Crown Shade & Impression, Biopsy*, or custom), optional **FDI Tooth Code** (e.g., `36`), urgency (`Routine` / `Urgent`), and clinical instructions.
+- The system generates a unique **Lab Order ID** (e.g., `LAB-2026-0042`) and routes it immediately to the clinic's `lab` queue (see `A.5`).
+
+**Why:** Eliminates handwritten paper slips, wrong-patient mix-ups, and lost test results.
+
+---
+
+### A.4 Receptionist / Front Desk (`front_desk`) — Full Role-Specific Experience
 
 **Who they are:** The receptionist. Their day is: booking patients, checking them in, moving them through the queue, calling non-responders, and managing patient onboarding and consent. They are operationally focused and have no clinical or administrative authority.
 
@@ -367,11 +376,64 @@ See A.3.2 above. The same fix applies here — do not render write forms to fron
 
 ---
 
-### A.5 Personal Settings Page — Per-Role (New — All Roles)
+### A.5 In-House Lab Assistant (`lab`) — Full Role-Specific Experience & Lab Flow
+
+**Who they are:** The clinic's internal lab technician / diagnostic assistant (when the clinic has an in-house lab). Their job is to receive test/lab work requests from dentists, process them without mixing up patients, log the results in the database, and deliver the final report PDF.
+
+**Why a dedicated `lab` role:**
+- A lab assistant does **not** need access to clinic revenue, billing, team management, WhatsApp marketing/recall rules, or unrelated patient histories (least-privilege / DPDP compliance).
+- Separating `lab` from `dentist` and `front_desk` gives them a clean, distraction-free **Lab Queue** focused strictly on active test orders.
+
+#### End-to-End Lab Workflow (Zero Mismatch Design)
+
+| Stage | Who Acts | What Happens |
+|---|---|---|
+| **1. Order Created** | `dentist` (or `owner` with `is_dentist = true`) | Dentist clicks **"Send to Lab"** inside `/app/patients/:id`. Patient ID, Name, Phone, Dentist ID, Test Type, optional Tooth Code, and Urgency are bound automatically into a unique **Lab Order ID** (e.g., `LAB-2026-0042`). |
+| **2. Lab Queue** | `lab` | The Lab Dashboard (`/app/lab`) shows incoming orders sorted by Urgency (`Urgent` first) and time, displaying **Order ID + Patient Name + Patient ID + Requesting Dentist + Test Type** prominently to prevent mix-ups. Status moves `requested` → `in_progress`. |
+| **3. Result Logged & PDF Generated** | `lab` | Lab assistant enters structured findings/measurements and/or uploads scan/report files. Clicking **"Complete & Publish Result"** generates a clinic-branded **Lab Report PDF** (with Clinic Header, Order ID, Patient Name/ID, Test Type, Findings, Lab Assistant & Requesting Dentist names). |
+| **4. Database + Multi-Role Visibility** | System | The result + PDF are saved permanently to the database (`lab_orders` + `documents` linked to `patient_id`) and become immediately visible to: **Dentist** (highlighted on Today & Patient Record), **Lab** (in Completed Orders), **Owner** (in Reports/Audit), **Receptionist** (to print/hand over if needed), and **Patient** (in `/p` Patient Portal). |
+| **5. Automatic Patient Delivery** | System / Receptionist | If the patient has **WhatsApp consent**, the Lab Report PDF is sent automatically to the patient via WhatsApp (logged in `/app/messages`). If the patient does **not** have WhatsApp consent, Receptionist gets a **"Ready to Print / Hand Over"** indicator. |
+
+**Data model notes (for implementation):**
+- New table: `lab_orders (id, clinic_id, order_code, patient_id, dentist_id, test_type, tooth_code, urgency, instructions, status, result_summary, result_pdf_doc_id, completed_by, created_at, completed_at)`
+- `lab` role permissions: `['lab', 'my-settings']` — can view/update `lab_orders` for their clinic and view minimal patient identifiers (`name`, `age`, `phone`, `order_code`), **cannot** view revenue, reports, team, settings, or delete anything.
+
+---
+
+### A.6 Global Record Deletion Policy (`admin`-Only)
+
+**Hard Rule:** **No role except `admin`** (`owner`, `dentist`, `receptionist`/`front_desk`, `lab`) may delete patient profiles, medical records, prescriptions, uploaded X-rays/documents, lab orders/results, or appointments.
+
+**Why:**
+- Clinical & legal integrity: deleting a prescription, X-ray, lab result, or no-show trail breaks medical history and violates auditability.
+- Prevents accidental data loss by busy clinic staff during daily operations.
+
+**What other roles do instead of deleting:**
+- **Dentist (or Dentist-Owner):** If a clinical note or prescription has an error, they add a timestamped **Correction / Addendum** note. The original stays intact.
+- **Receptionist (`front_desk`):** Can mark an appointment as `cancelled` or `no_show`, never delete it.
+- **Lab:** Can mark a bad sample as `rejected / re-collect needed` with a reason, never delete the order.
+- **Owner:** Can deactivate staff or pause recall rules, never delete patient/clinical records.
+- **Admin (`admin`):** Sees the Delete action (for duplicate test entries, DPDP erasure requests approved by the owner, or genuine data cleanup), protected by a confirmation prompt + mandatory reason logged in the Audit Log.
+
+---
+
+### A.7 Personal Settings Page — Per-Role (New — All 5 Roles)
 
 **What it is:** A personal settings page at `/app/my-settings` for every logged-in staff member. This is entirely separate from `/app/settings` (which configures the *clinic*). This configures the *person*.
 
 **Route:** `GET /app/my-settings` and `POST /app/my-settings` — accessible to all authenticated staff with no extra permission beyond `requireStaff`.
+
+---
+
+#### Admin's Settings Page
+
+| Setting | Type | Why here |
+|---|---|---|
+| Change display name | Editable | Name appears in audit logs for setup & deletion actions |
+| Change password | Editable (current + new + confirm) | Security — Svastha/clinic admin credential rotation |
+| Change email | Editable (requires current password) | Admin login credential |
+| UI language preference | Toggle (EN / தமிழ்) | Personal preference |
+| Audit trail shortcut | Link to Deletion & Setup Audit Log | Quick access to verify admin-only actions |
 
 ---
 
@@ -381,13 +443,11 @@ See A.3.2 above. The same fix applies here — do not render write forms to fron
 |---|---|---|
 | Change display name | Editable | Name appears in audit logs, sidebar |
 | Change password | Editable (current + new + confirm) | Security — owner must be able to rotate their own password |
-| Change email | Editable (requires current password) | Email is the login credential; most important for the owner |
+| Change email | Editable (requires current password) | Email is the login credential |
 | UI language preference | Toggle (EN / தமிழ்) | Personal preference, not clinic-wide |
 | Current plan summary | Read-only view + link to full plan page | Quick reference — owner often checks "what plan am I on?" |
-| Mode toggle default | Toggle (always start in Normal Mode / remember last mode) | Let the owner choose if they want Admin Mode to persist across logins (default: always Normal) |
+| Dentist profile status (`is_dentist`) | Read-only (shows qualification if `is_dentist = true`, plus signature/default notes if enabled) | Owner-dentists can customize their prescription signature just like a Dentist; editing qualification requires `admin` verification |
 | Notification preferences | Toggles for email summary, WhatsApp alerts | Owner may want daily summary emails |
-
-**Why email change is owner-only in My Settings:** Email is the account login. Only the owner has an email login. Dentist and front desk log in via staff PIN or separate credential managed by the owner.
 
 ---
 
@@ -398,16 +458,16 @@ See A.3.2 above. The same fix applies here — do not render write forms to fron
 | Change display name | Editable | Name appears in patient records, prescription headers |
 | Change password | Editable (current + new + confirm) | Security gap fix — currently no way for a dentist to change their own password |
 | UI language preference | Toggle (EN / தமிழ்) | Personal preference |
-| My qualification | Read-only | Dentist can see their own BDS/MDS credential on file. Editing requires the owner (prevents self-certification) |
+| My qualification | Read-only | Dentist can see their own BDS/MDS credential on file. Editing requires `owner`/`admin` (prevents self-certification) |
 | State Dental Council Reg No. | Read-only | Same rationale |
 | Prescription signature line | Editable | The text that appears at the bottom of printed prescriptions: "Dr. [Name], [Qualification], Reg No. [X]". Dentist can personalise format. |
 | Default procedure notes | Editable (pre-fill templates) | Dentist can set their own default post-op instruction text so they do not retype it for every RCT/extraction |
 
-**Why dentists get prescription signature control:** The printed prescription header is a clinical document. The dentist is responsible for its accuracy. Letting them control their own signature line (within what the owner has recorded) is correct — it is their professional identity.
+**Why dentists get prescription signature control:** The printed prescription header is a clinical document. The dentist is responsible for its accuracy. Letting them control their own signature line (within what is recorded) is correct — it is their professional identity.
 
 ---
 
-#### Front Desk's Settings Page
+#### Receptionist / Front Desk's Settings Page
 
 | Setting | Type | Why here |
 |---|---|---|
@@ -415,15 +475,25 @@ See A.3.2 above. The same fix applies here — do not render write forms to fron
 | Change password | Editable (current + new + confirm) | Security gap fix |
 | UI language preference | Toggle (EN / தமிழ்) | Personal preference |
 | WhatsApp message send confirmation | Toggle (ON/OFF) | Option to show a confirmation prompt before sending a manual WhatsApp message (prevents accidental sends) |
-| Queue view default | Toggle (Kanban / List) | Front desk may prefer the list view of the queue over the kanban board on their specific workstation |
-| Notification sound | Toggle (ON/OFF) | For clinics where the front desk computer makes sounds when a patient checks in via QR code |
+| Queue view default | Toggle (Kanban / List) | Receptionist may prefer the list view of the queue over the kanban board on their specific workstation |
+| Notification sound | Toggle (ON/OFF) | For clinics where the reception computer makes sounds when a patient checks in via QR code |
 
-**Why front desk gets fewer settings than dentist/owner:** Their role is operational — they do not have credentials to display, they do not generate clinical documents. Their personalisation needs are interface preferences, not professional identity settings.
+---
+
+#### Lab Assistant's Settings Page
+
+| Setting | Type | Why here |
+|---|---|---|
+| Change display name | Editable | Appears as "Completed by" on Lab Report PDFs and audit logs |
+| Change password | Editable (current + new + confirm) | Security — every staff member owns their own password |
+| UI language preference | Toggle (EN / தமிழ்) | Personal preference |
+| Default lab report footer / signature | Editable | Displays technician name / lab bench label on generated Lab Report PDFs |
+| New urgent order alert sound | Toggle (ON/OFF) | Alerts the lab workstation immediately when a dentist sends an `Urgent` lab request |
 
 ---
 
 **Why all roles need a personal settings page at all:**
-Currently there is zero way for a dentist or front desk staff member to change their own password. The owner has to do it for them via the Team page's "temporary password" field. This is a **security gap** — a staff member who suspects their password is compromised cannot act without involving their employer. Every role must own their own credentials.
+Currently there is zero way for a dentist, receptionist, or lab assistant to change their own password without involving the owner/admin. This is a **security gap** — every role must own their own credentials and interface preferences.
 
 ---
 
@@ -524,92 +594,97 @@ Since the main app no longer hosts a public marketing landing page at `/` (see `
 ---
 
 ### C.3 Personal Settings Page
-Fully covered in A.5. This is the same change requested in item (c) of your list.
+Fully covered in `A.7`. This is the same change requested in item (c) of your list.
 
 ---
 
 ## Part D — Rich Sample Data Plan (`npm run reset` / Seed Data)
 
 **Why we need comprehensive sample data:**
-Right now, the seed data is minimal (1 demo clinic, 1 owner, 1 dentist, 1 front desk). That is not enough to visually verify every role, plan tier, multi-branch layout, or edge case. Before deploying to real clinics, we need dense, realistic sample data covering **every** scenario so we can test and demo the entire app without manual data entry.
+Right now, the seed data is minimal (1 demo clinic, 1 owner, 1 dentist, 1 front desk). That is not enough to visually verify every role (`admin`, `owner` with `is_dentist` true/false, `dentist`, `receptionist`, `lab`), plan tier, multi-branch layout, no-show tracking, or lab PDF flow. Before deploying to real clinics, we need dense, realistic sample data covering **every** scenario.
 
 ### D.1 Multi-Tenant & Multi-Clinic Ownership Scenarios
 
 | Demo Account Set | Clinics Owned | Staff Linked | Plan Tier | What It Tests |
 |---|---|---|---|---|
-| **Set 1: Single-Clinic Owner** | 1 clinic (*e.g., Kaveri Dental Care, Trichy*) | 1 Owner, 1 Dentist (qualified), 1 Front Desk | `core` | Standard single-branch Core workflow; verifies Retain features stay gated; verifies multi-location upsell teaser in Settings. |
-| **Set 2: Two-Clinic Owner** | 2 clinics (*e.g., Sunrise Dental Main + Sunrise Anna Nagar*) | 1 Owner, **2 Dentists** (one with qualification + council reg, one *without* qualification yet), 2 Front Desk | `retain` | Multi-branch switching; Dentist gatekeeper warning when qualification is missing; Retain features (recalls, Call-today, post-op flags, Education drafts). |
-| **Set 3: Three-Clinic Owner** | 3 clinics (*e.g., Metro Smile T.Nagar, Metro Smile Adyar, Metro Smile Velachery*) | 1 Owner, 3–4 Dentists across branches, 3 Front Desk | `multi` | `/app/locations` 3-branch comparison table with varied no-show rates (<10% green, 10–20% amber, >20% red) and different branch revenue levels. |
+| **Set 1: Single-Clinic Non-Dentist Owner** | 1 clinic (*e.g., Kaveri Dental Care, Trichy*) | 1 `admin`, 1 `owner` (`is_dentist = false`), 1 `dentist` (qualified), 1 `receptionist` (`front_desk`) | `core` | Single-branch Core workflow; verifies non-clinical owner cannot write prescriptions/odontograms; verifies multi-location upsell teaser in Settings. |
+| **Set 2: Two-Clinic Dentist-Owner + In-House Lab** | 2 clinics (*e.g., Sunrise Dental Main + Sunrise Anna Nagar*) | 1 `admin`, 1 `owner` (`is_dentist = true`, BDS/MDS recorded), **2 `dentist`s** (one qualified, one missing qualification), 2 `receptionist`s, **1 `lab` assistant** | `retain` | Owner-as-dentist dual capability; multi-branch switching; Dentist gatekeeper warning when qualification is missing; Retain features (recalls, Call-today, post-op flags, Education drafts) + end-to-end Lab Request → Result PDF flow. |
+| **Set 3: Three-Clinic Multi-Branch Owner** | 3 clinics (*e.g., Metro Smile T.Nagar, Metro Smile Adyar, Metro Smile Velachery*) | 1 `admin`, 1 `owner` (`is_dentist = false`), 3–4 `dentist`s across branches, 3 `receptionist`s, 1 `lab` assistant | `multi` | `/app/locations` 3-branch comparison table with varied no-show rates (<10% green, 10–20% amber, >20% red) and repeat no-show patient tracking. |
 
-### D.2 Dense Operational & Clinical Sample Content (Per Clinic)
+### D.2 Dense Operational, Clinical & Lab Sample Content (Per Clinic)
 
 Every seeded clinic should have enough realistic records to fill all tables, charts, and edge-case widgets:
 
-- **Patients (15–25 per clinic):** Mix of ages, genders, preferred languages (`en`, `ta`, `hi`), and WhatsApp consent states (including 3–5 patients *without* consent so Front Desk's "Patients without WhatsApp consent" card is populated).
-- **Queue & Appointments (across today + past/upcoming weeks):** Patients distributed across all states (`booked`, `arrived`, `in_consult`, `done`, `no_show`) so the Queue Kanban/Tabs and Today schedule look alive immediately.
+- **Patients (15–25 per clinic):** Mix of ages, genders, preferred languages (`en`, `ta`, `hi`), and WhatsApp consent states (including 3–5 patients *without* consent so Receptionist's "Patients without WhatsApp consent" card is populated, and lab PDFs trigger "Ready to Print" instead of WhatsApp send).
+- **Queue, Appointments & No-Show Tracking:** Patients distributed across all states (`booked`, `arrived`, `in_consult`, `done`, `no_show`), including **2–3 repeat `no_show` patients** with permanent No-Show timeline entries so Owner's Today Overview, Reports No-Show Breakdown, and Locations colour thresholds are populated.
 - **Treatments & Sitting Gaps:** Multi-sitting procedures (RCT, Crown, Scaling, Extraction, Implant) — including **2–3 active treatments missing a next sitting date** so Dentist's *"Treatments needing a date"* widget and Owner's *"Data health"* alert trigger naturally.
-- **Medical Records & Odontogram Sample Data:** Prescriptions, clinical notes, sample uploaded attachments, plus **pre-populated Odontogram tooth conditions** (e.g., Filled: `16, 26` | Crown: `36` | Missing: `48` | RCT Needed: `14`) for the 3D Tooth Chart section.
-- **Post-Op Check-Ins & Call-Today List:** At least 2–3 patients who replied `"2"` (pain/swelling flag) so Dentist's post-op priority section and Front Desk's Call-today badge are active.
+- **Medical Records & Odontogram Sample Data:** Prescriptions, clinical notes (including an Addendum/Correction example), sample uploaded attachments, plus **pre-populated Odontogram tooth conditions** (e.g., Filled: `16, 26` | Crown: `36` | Missing: `48` | RCT Needed: `14`) for the 3D Tooth Chart section.
+- **In-House Lab Orders & Result PDFs (Sets 2 & 3):** Sample `lab_orders` across all statuses (`requested`, `in_progress`, `completed` with generated sample Lab Report PDFs attached to patient records, and 1 `Urgent` order) so Dentist, Lab, Receptionist, Owner, and Patient Portal views can all be tested immediately.
+- **Post-Op Check-Ins & Call-Today List:** At least 2–3 patients who replied `"2"` (pain/swelling flag) so Dentist's post-op priority section and Receptionist's Call-today badge are active.
 - **Recalls & Messages:** Active recall rules (6-month cleaning, crown check), scheduled upcoming recalls, and a full WhatsApp message log (~72% quota used on one clinic to test the 70% quota warning).
 - **Education Articles:** Mix of `published` articles and `draft` articles awaiting dentist approval (to test the Education notification badge).
-- **Audit Log Entries:** Realistic recent actions across Owner, Dentist, and Front Desk so the Activity Log in Settings/Admin Mode has real history.
+- **Audit Log Entries:** Realistic recent actions across `admin` (setup, record deletion), `owner`, `dentist`, `receptionist`, and `lab` so the Activity Log has real history.
 
 ---
 
 ## Part E — Execution Order (Recommended Sequence)
 
-### Phase 1: Project Boundary, Plan Sync & Correctness
+### Phase 1: Project Boundary, Plan Sync & Core Auth Model
 1. Add `Svastha_One_Landing_Page/` to `.gitignore` and freeze it as reference-only
-2. Database plan name migration (`starter→core`, `growth→retain`) + sync canonical plan names/pricing in Owner Plan & Billing
-3. Replace `/` marketing landing page with the single-section **Greeting & Onboarding Entry** + First-Time Onboarding Wizard
-4. Fix UI/permission mismatch — stop rendering write forms to front desk on patient records
-5. Add coloured role badge in sidebar + topbar
+2. Database migrations:
+   - Plan name migration (`starter→core`, `growth→retain`) + sync canonical plan names/pricing
+   - Add `admin` and `lab` roles; add `is_dentist` flag on `owner` memberships
+   - Add `lab_orders` table and `tooth_conditions` table (schema slot for Odontogram)
+3. Enforce **Admin-only deletion** (`A.6`) across all backend routes & UI (replace non-admin delete with Addendum / Cancel / Status actions)
+4. Replace `/` marketing landing page with the single-section **Greeting & Onboarding Entry** + First-Time Onboarding Wizard (creating `admin`, `owner` + `is_dentist`, `dentist`, `receptionist`, `lab`)
+5. Fix UI/permission mismatch — stop rendering clinical write forms to Receptionist/Lab on patient records
+6. Add coloured role badges (`Admin`, `Owner`, `Dentist`, `Receptionist`, `Lab`) in sidebar + topbar
 
-### Phase 2: Role Experience & Owner Dual-Mode
-6. Owner Dual-Mode toggle (**Clinic Mode ↔ Administrator Mode**) + Admin Mode sections (branding, mini-site, templates, import, checklist, locations create/delete)
-7. Role-specific Today views (different stat cards and layout order per role)
-8. Role-specific Personal Settings page `/app/my-settings` (Owner / Dentist / Front Desk)
-9. Odontogram (3D Interactive Tooth Chart) section placeholder in Dentist's patient record view
-10. Explicit 403 messages per role ("ask the owner", etc.)
+### Phase 2: Role Experience, No-Show Tracking & Lab Flow
+7. Build **Admin Workspace** (Setup checklist, branding, mini-site editor, templates, CSV import, full plan override, branch create/delete, record deletion)
+8. Implement **Owner `is_dentist` dual-capability** view + **No-Show Patient Record Tracking** (`A.2.7`) in Today, Patient Timeline, Reports, and Locations
+9. Build **In-House Lab Flow** (`A.3.6` + `A.5`): Dentist "Send to Lab" → Lab Queue (`/app/lab`) → Result entry + Lab Report PDF generation → Patient Record + Patient Portal + WhatsApp/Print delivery
+10. Role-specific Today views & Role-specific Personal Settings (`/app/my-settings` for all 5 roles)
+11. Odontogram (3D Interactive Tooth Chart) section placeholder in Dentist's patient record view
+12. Explicit 403 messages per role ("ask the owner" / "requires Admin access")
 
 ### Phase 3: Rich Sample Data
-11. Expand seed script (`npm run reset`) with 1-clinic, 2-clinic, and 3-clinic owner sets, multiple linked dentists, and dense clinical/operational/odontogram sample data
+13. Expand seed script (`npm run reset`) with 1-clinic, 2-clinic, and 3-clinic owner sets, `admin` & `lab` logins, `is_dentist` true/false owners, `no_show` history, `lab_orders` + PDFs, and Odontogram sample data
 
 ### Phase 4: Language & Responsive (can partially parallel Phase 2/3)
-12. String extraction into `lib/i18n.js`
-13. Responsive fixes — table scrolling, queue mobile tabs, 27"+ large-screen max-width, Electron/Web/Phone hero scaling
-14. Tamil translations + UI toggle (after native speaker review)
+14. String extraction into `lib/i18n.js`
+15. Responsive fixes — table scrolling, queue mobile tabs, 27"+ large-screen max-width, Electron/Web/Phone hero scaling
+16. Tamil translations + UI toggle (after native speaker review)
 
 ### Phase 5: Polish
-15. Dentist Education notification badge (drafts awaiting approval)
-16. Owner multi-location upsell teaser in Settings
-17. Final cross-check: prices, features, and promises match landing page docs
+17. Dentist Education notification badge (drafts awaiting approval)
+18. Owner multi-location upsell teaser in Settings
+19. Final cross-check: prices, features, and promises match landing page docs
 
 ---
 
 ## Summary Access Matrix
 
-| Feature | Owner (Clinic Mode) | Owner (Admin Mode) | Dentist | Front Desk | Reason |
-|---|---|---|---|---|---|
-| Greeting Page (`/`) & Onboarding | ✅ | ✅ Setup Wizard | ✅ Sign-in Greeting | ✅ Sign-in Greeting | Clean Electron/Web/Phone entry; setup team configures once |
-| Today: Business overview (revenue, health) | ✅ Full | ✅ Setup Checklist | ❌ | ❌ | Revenue is an owner KPI; setup checklist is for initial build |
-| Today: Post-op flags | ✅ | — | ✅ Prominent | ✅ | Dentist needs clinical context; front desk needs to call |
-| Today: WhatsApp consent gaps | ✅ | — | ❌ | ✅ Prominent | Front desk records consent at reception |
-| Write/delete medical records | ✅ | — | ✅ | ❌ View list only | Clinical documentation is a dentist responsibility |
-| Odontogram (3D Tooth Chart) | ✅ View | — | ✅ Primary (Tooth Chart tab) | ❌ | Clinical tooth-level diagnosis and documentation |
-| Approve education articles | ✅ (with qualification) | ✅ Full pipeline | ✅ (with qualification) | ❌ | Requires a qualified dental professional |
-| Clinic Branding, Mini-Site, Templates, Data Import | ❌ Hidden | ✅ Full | ❌ | ❌ | Setup/build tasks separated from daily clinic operations |
-| WhatsApp message log | ✅ | — | ❌ | ✅ | Front desk manages patient communication ops |
-| Reports (revenue, completion) | ✅ | — | ✅ + clinical lens | ❌ | Dentist needs quality metrics; front desk does not act on revenue |
-| Recall rules: manage | ✅ | ✅ | ❌ | ❌ | Policy decision; affects costs |
-| Recall schedule: view | ✅ | — | ✅ | ✅ | All staff need to know what recalls are running |
-| Team management | ✅ | ✅ + Credential check | ❌ | ❌ | Hiring and credentialing is an owner responsibility |
-| Clinic settings (hours, reminders) | ✅ | ✅ | ❌ | ❌ | Operational policy that affects all staff and patients |
-| Personal settings (`/app/my-settings`) | ✅ + Email, Plan, Mode default | ✅ | ✅ + Signature, Default notes, Read-only qual | ✅ + Queue view, Send confirm, Sound | Role-tailored personal preferences and credential security |
-| All Locations dashboard | ✅ (multi-branch) | ✅ Create/Delete branches | ❌ | ❌ | Business view and branch structure, owner only |
-| Data erasure (DPDP) | ✅ | ✅ | ❌ | ❌ | Highest-risk action; must be owner-authorised |
-| UI language toggle (EN / தமிழ்) | ✅ | ✅ | ✅ | ✅ | All staff may prefer Tamil |
+| Feature | Admin | Owner | Dentist | Receptionist (`front_desk`) | Lab (`lab`) | Reason |
+|---|---|---|---|---|---|---|
+| Greeting Page (`/`) & Onboarding | ✅ Setup Wizard | ✅ | ✅ Sign-in | ✅ Sign-in | ✅ Sign-in | Clean Electron/Web/Phone entry; setup team configures once |
+| Clinic Setup, Branding, Mini-Site, Templates, Data Import | ✅ Full | ❌ | ❌ | ❌ | ❌ | Setup/build tasks isolated to `admin` so owners don't break config |
+| **Delete any record** (patient, Rx, doc, lab, appt) | ✅ Only role (audited) | ❌ | ❌ | ❌ | ❌ | Prevents accidental/unauthorized loss of clinical or legal records |
+| Today: Business overview (revenue, no-show stats) | ✅ Setup Checklist | ✅ Full | ❌ | ❌ | ❌ | Revenue & no-show KPIs belong to Owner |
+| No-Show tracking (mark + patient timeline + owner reports) | ✅ + Delete | ✅ Reports & Locations | ✅ View timeline | ✅ Mark & Call Today | ❌ | Tracks chair loss and surfaces repeat no-shows to Owner |
+| Write medical records / Rx / Odontogram (3D Tooth Chart) | ❌ (setup only) | ✅ Only if `is_dentist = true` | ✅ Full (+ Addendum) | ❌ View list only | ❌ | Clinical documentation requires a Dentist profile |
+| Lab Requests (Send to Lab) | ❌ | ✅ Only if `is_dentist = true` | ✅ Create from patient | ❌ | ❌ | Only clinicians order diagnostic/lab work |
+| Lab Queue, Result Entry & Lab Report PDF | ❌ | ✅ View results | ✅ View results | ✅ View/Print PDF | ✅ Process & Publish PDF | Zero-mismatch order routing + automatic patient PDF delivery |
+| Approve education articles | ✅ Full pipeline | ✅ Only if `is_dentist = true` + qual | ✅ With qualification | ❌ | ❌ | Requires a qualified dental professional |
+| WhatsApp message log | ✅ | ✅ | ❌ | ✅ | ❌ | Receptionist manages patient communication ops |
+| Reports (revenue, completion, no-shows) | ✅ | ✅ Full | ✅ Clinical lens | ❌ | ❌ | Dentist needs quality metrics; Receptionist does not act on revenue |
+| Recall rules: manage | ✅ | ✅ | ❌ | ❌ | ❌ | Policy decision; affects costs |
+| Team management | ✅ + Credential audit | ✅ | ❌ | ❌ | ❌ | Hiring and credentialing is an owner/admin responsibility |
+| Clinic settings (hours, reminders) | ✅ | ✅ | ❌ | ❌ | ❌ | Operational policy affecting all staff & patients |
+| Personal settings (`/app/my-settings`) | ✅ | ✅ | ✅ | ✅ | ✅ | Every role owns their own password, language, and workflow prefs |
+| All Locations dashboard | ✅ Create/Delete | ✅ Compare branches | ❌ | ❌ | ❌ | Business view and branch structure |
+| UI language toggle (EN / தமிழ்) | ✅ | ✅ | ✅ | ✅ | ✅ | All staff may prefer Tamil |
 
 ---
 
-*This plan has no code. The next step is to review this complete plan, confirm any open questions (e.g., Tamil native reviewer, DB migration timing), and say when you are ready to start Phase 1.*
+*This plan has no code. The next step is to review this updated plan, confirm any open questions (e.g., Tamil native reviewer, DB migration timing), and say when you are ready to start Phase 1.*
