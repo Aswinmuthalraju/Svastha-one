@@ -23,16 +23,17 @@ import { audit } from '../lib/audit.js';
 export const router = Router();
 const pActor = (req) => ({ actorType: 'patient', actorId: req.patientSession.phone });
 
+const ptAuth = (opts) => authPage({ ...opts, bodyClass: 'patient-auth', head: '<link rel="stylesheet" href="/patient-css/patient.css?v=1">' });
+
 /* ---------- sign in with phone + one-time code ---------- */
 router.get('/login', (req, res) => {
   if (req.patientSession) return res.redirect('/p');
-  res.send(authPage({
+  res.send(ptAuth({
     title: 'Patient sign in', lang: req.lang,
     body: html`<div class="panel stack"><h1>Your visits and records</h1><p class="muted">Enter the mobile number you gave your clinic. We send a 6-digit code on WhatsApp.</p>
       ${req.flash ? html`<div class="flash error" role="alert">${req.flash.msg}</div>` : ''}
       <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
-      <button class="btn primary block" type="submit" style="min-height:46px">Send code</button></form>
-      <p class="small muted">Clinic staff? <a href="/login">Sign in here</a>.</p></div>`
+      <button class="btn primary block" type="submit" style="min-height:46px">Send code</button></form></div>`
   }));
 });
 
@@ -57,7 +58,7 @@ router.post('/login', async (req, res) => {
 router.get('/verify', (req, res) => {
   const phone = normalizePhone(req.query.phone);
   if (!phone) return res.redirect('/p/login');
-  res.send(authPage({
+  res.send(ptAuth({
     title: 'Enter code',
     body: html`<div class="panel stack"><h1>Enter your code</h1><p class="muted">If ${maskPhone(phone)} is registered with a clinic, a code is on its way on WhatsApp.</p>
       ${req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="status">${req.flash.msg}</div>` : ''}
@@ -91,7 +92,7 @@ router.post('/logout', (req, res) => {
   res.clearCookie(PATIENT_COOKIE, { path: '/' });
   res.redirect('/p/login?out=1');
 });
-router.get('/offline', (req, res) => res.send(authPage({ title: 'Offline', body: html`<div class="panel stack"><h1>You are offline</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">Try again</a></div>` })));
+router.get('/offline', (req, res) => res.send(ptAuth({ title: 'Offline', body: html`<div class="panel stack"><h1>You are offline</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">Try again</a></div>` })));
 
 /* ---------- consent signing on the patient's own phone: the one-time link is the credential ---------- */
 const linkForm = (req) => {
@@ -102,13 +103,13 @@ const linkForm = (req) => {
 };
 router.get('/consent/done', (req, res) => {
   const lang = req.query.lang === 'ta' ? 'ta' : 'en';
-  res.send(authPage({ title: 'Signed', lang, body: html`<div class="panel stack"><h1>${Consent.CONSENT_WORDS[lang].done}</h1><p class="muted">Your signed copy is in your patient app under Records.</p><a class="btn" href="/p">Open patient app</a></div>` }));
+  res.send(ptAuth({ title: 'Signed', lang, body: html`<div class="panel stack"><h1>${Consent.CONSENT_WORDS[lang].done}</h1><p class="muted">Your signed copy is in your patient app under Records.</p><a class="btn" href="/p">Open patient app</a></div>` }));
 });
 router.get('/consent/:token', (req, res) => {
   const { f, clinic } = linkForm(req);
   res.set('Cache-Control', 'no-store');
   if (f.status !== 'pending') throw new D.UserError('This form is already closed.', 404);
-  res.send(authPage({ title: f.title, lang: f.lang, wide: true, clinic, body: signingForm(clinic, f, `/p/consent/${req.params.token}`, req.flash) }));
+  res.send(ptAuth({ title: f.title, lang: f.lang, wide: true, clinic, body: signingForm(clinic, f, `/p/consent/${req.params.token}`, req.flash) }));
 });
 router.post('/consent/:token', async (req, res) => {
   const { f, clinic } = linkForm(req);
