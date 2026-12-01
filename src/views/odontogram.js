@@ -30,18 +30,21 @@ export function odontogramWidget({ payload, picked = null, baseUrl = '', forPati
     <script type="application/json" data-odo-data>${raw(jsonSafe)}</script>
     <div class="odo-toolbar row between">
       <div class="row" role="group" aria-label="3D camera views">
-        <button type="button" class="btn sm quiet" data-odo-view="front">Front</button>
-        <button type="button" class="btn sm quiet" data-odo-view="upper">Upper</button>
-        <button type="button" class="btn sm quiet" data-odo-view="lower">Lower</button>
-        <button type="button" class="btn sm quiet" data-odo-view="left">Left</button>
-        <button type="button" class="btn sm quiet" data-odo-view="right">Right</button>
+        <button type="button" class="btn sm quiet is-active" data-odo-view="front" aria-pressed="true">Front</button>
+        <button type="button" class="btn sm quiet" data-odo-view="upper" aria-pressed="false">Upper</button>
+        <button type="button" class="btn sm quiet" data-odo-view="lower" aria-pressed="false">Lower</button>
+        <button type="button" class="btn sm quiet" data-odo-view="left" aria-pressed="false">Left</button>
+        <button type="button" class="btn sm quiet" data-odo-view="right" aria-pressed="false">Right</button>
       </div>
-      <button type="button" class="btn sm" data-odo-toggle>Show 2D chart</button>
+      <div class="row" style="gap:8px">
+        <button type="button" class="btn sm quiet" data-odo-gums aria-pressed="true">Hide gums</button>
+        <button type="button" class="btn sm" data-odo-toggle aria-pressed="false">Show 2D chart</button>
+      </div>
     </div>
 
     <div class="odo-stage" data-odo-stage>
-      <canvas class="odo-canvas" data-odo-canvas aria-label="Interactive 3D dental model (${dentition})"></canvas>
-      <div class="odo-hint small muted">Drag to rotate · Scroll or pinch to zoom · Tap a tooth to inspect</div>
+      <canvas class="odo-canvas" data-odo-canvas tabindex="0" aria-label="Interactive 3D dental model (${dentition}). Drag or use arrow keys to rotate, scroll to zoom, tap a tooth to inspect."></canvas>
+      <div class="odo-hint small muted" data-odo-hint>Drag to rotate · Scroll or pinch to zoom · Tap a tooth to inspect</div>
     </div>
 
     <div class="odo-info callout info" data-odo-info hidden aria-live="polite"></div>
@@ -55,5 +58,5 @@ export function odontogramWidget({ payload, picked = null, baseUrl = '', forPati
       ${Object.entries(Teeth.CONDITIONS).map(([k, v]) => html`<li><span class="tooth c-${k}" aria-hidden="true"><span class="mark">${Teeth.MARK[k]}</span></span>${v}</li>`)}
     </ul>
   </div>
-  <script src="/js/odontogram3d.js?v=4" defer></script>`;
+  <script src="/js/odontogram3d.js?v=6" defer></script>`;
 }

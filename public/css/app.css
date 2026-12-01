@@ -400,14 +400,18 @@ dl.kv.totals { justify-content: end; grid-template-columns: max-content max-cont
 
 /* odontogram */
 .odo-toolbar { margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+.odo-toolbar .btn.is-active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .odo-stage { position: relative; background: radial-gradient(circle at 50% 42%, #ffffff 0%, #e7eef2 100%); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.odo-canvas { display: block; width: 100%; height: 340px; touch-action: none; cursor: grab; }
+.odo-canvas { display: block; width: 100%; height: 440px; touch-action: none; cursor: grab; outline: none; }
 .odo-canvas:active { cursor: grabbing; }
+.odo-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--brand, #1D4ED8); }
 .odo-hint { text-align: center; padding: 6px 10px; border-top: 1px solid var(--line); background: rgba(255,255,255,.75); }
-.odo-info { margin-top: 12px; }
+.odo-info { margin-top: 12px; animation: odo-fade-in .18s ease-out; }
+@keyframes odo-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .odo-info { animation: none; } }
 .odo-extras { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .odontogram.no-webgl .odo-stage { display: none; }
-@media (max-width: 640px) { .odo-canvas { height: 270px; } }
+@media (max-width: 640px) { .odo-canvas { height: 320px; } }
 
 .arch-scroll { overflow-x: auto; padding-bottom: 4px; }
 .arch { display: grid; gap: 4px; min-width: max-content; }
