@@ -24,7 +24,7 @@ export function createUser({ name, email, password }) {
 }
 
 /** Create a clinic with defaults. Pass orgId to add another location to an existing group. */
-export function createClinic({ orgId, orgName, name, city = '', address = '', phone = '', plan = 'starter', ownerUserId, slug }) {
+export function createClinic({ orgId, orgName, name, city = '', address = '', phone = '', plan = 'core', ownerUserId, ownerIsDentist = false, slug }) {
   const cid = id('cl_');
   return db.tx(() => {
     if (!orgId) { orgId = id('org_'); db.run('INSERT INTO orgs (id, name, created_at) VALUES (?,?,?)', orgId, orgName || name, nowIso()); }
@@ -35,7 +35,12 @@ export function createClinic({ orgId, orgName, name, city = '', address = '', ph
     for (const r of DEFAULT_RECALLS)
       db.run('INSERT INTO recall_rules (id, clinic_id, code, label, interval_months) VALUES (?,?,?,?,?)', id('rr_'), cid, r.code, r.label, r.interval_months);
     db.run('INSERT INTO sites (clinic_id) VALUES (?)', cid);
-    if (ownerUserId) db.run("INSERT INTO memberships (user_id, clinic_id, role) VALUES (?,?,'owner')", ownerUserId, cid);
+    if (ownerUserId) addMembership(ownerUserId, cid, 'owner', { isDentist: ownerIsDentist });
     return { clinicId: cid, orgId, slug: s };
   });
+}
+
+export function addMembership(userId, clinicId, role, { qualification = null, councilReg = null, isDentist = false } = {}) {
+  db.run('INSERT INTO memberships (user_id, clinic_id, role, qualification, council_reg, is_dentist) VALUES (?,?,?,?,?,?)',
+    userId, clinicId, role, qualification || null, councilReg || null, role === 'owner' && isDentist ? 1 : 0);
 }

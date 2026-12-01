@@ -21,8 +21,9 @@ export function usageThisMonth(clinicId) {
  * - Idempotent: the same dedupeKey is never sent twice.
  * Returns { sent, reason?, messageId? }.
  */
-export async function sendTemplate({ clinic, patient, template, vars = {}, dedupeKey = null, ref = null }) {
+export async function sendTemplate({ clinic, patient, template, vars = {}, dedupeKey = null, ref = null, mediaUrl = null }) {
   if (dedupeKey && db.get('SELECT id FROM messages WHERE dedupe_key = ?', dedupeKey)) return { sent: false, reason: 'duplicate' };
+  if (templatesOff(clinic).includes(template)) return { sent: false, reason: 'template_off' };
   const lang = patient.lang || clinic.default_lang || 'en';
   const body = renderTemplate(template, lang, { name: patient.name.split(' ')[0], clinic: clinic.name, ...vars });
   const mid = id('m_');
@@ -34,13 +35,20 @@ export async function sendTemplate({ clinic, patient, template, vars = {}, dedup
   }
   db.run("INSERT INTO messages (id, clinic_id, patient_id, direction, template, lang, body, status, ref_type, ref_id, dedupe_key, created_at) VALUES (?,?,?,'out',?,?,?,'queued',?,?,?,?)", ...base);
   try {
-    const res = await provider().send({ to: patient.phone, body, template, lang, clinic: clinic.name });
+    const res = await provider().send({ to: patient.phone, body, template, lang, clinic: clinic.name, mediaUrl });
     db.run("UPDATE messages SET status = 'sent', provider_id = ? WHERE id = ?", res.id ?? null, mid);
     return { sent: true, messageId: mid };
   } catch (e) {
     db.run("UPDATE messages SET status = 'failed', error = ? WHERE id = ?", String(e.message).slice(0, 300), mid);
     return { sent: false, reason: 'provider_error', messageId: mid };
   }
+}
+
+export const templatesOff = (clinic) => { try { return JSON.parse(clinic.templates_off || '[]'); } catch { return []; } };
+
+/** A message to a staff member who switched it on in their own settings. */
+export async function sendStaffMessage(phone, template, vars, lang = 'en') {
+  return provider().send({ to: phone, body: renderTemplate(template, lang, vars), template, lang });
 }
 
 /** Record an inbound patient message. */

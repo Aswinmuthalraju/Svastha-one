@@ -1,6 +1,8 @@
 import { html, raw, esc } from '../lib/html.js';
 import * as db from '../db.js';
-import { can } from '../lib/auth.js';
+import { ROLE_LABEL, planAllows, homeFor } from '../lib/roles.js';
+import { translator, tamilAvailable, UI_LANGS } from '../lib/i18n.js';
+import { config } from '../config.js';
 
 /* ---------- icons (stroke icons, 24px grid) ---------- */
 const P = {
@@ -24,103 +26,151 @@ const P = {
   check: 'M5 12l5 5 9-10',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   file: 'M7 3h7l5 5v13H7zM14 3v5h5',
-  clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2'
+  clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
+  flask: 'M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 15h9',
+  rupee: 'M7 5h10M7 9h10M7 5h3a4 4 0 010 8H7l7 7',
+  wallet: 'M4 7h15a1 1 0 011 1v11H4a1 1 0 01-1-1V6a2 2 0 012-2h12M16 13h2',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  brush: 'M14 4l6 6-8 8H6v-6zM4 22h16',
+  scale: 'M12 3v18M7 21h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM5 21v-1a7 7 0 0114 0v1',
+  tooth: 'M7 4c-2 0-3 2-3 4.5 0 3 1.5 5 2 8 .4 2.5 1 4.5 2 4.5s1.5-2.5 2.5-4.5c.4-.8 2.6-.8 3 0 1 2 1.5 4.5 2.5 4.5s1.6-2 2-4.5c.5-3 2-5 2-8C20 6 19 4 17 4c-1.8 0-3 1-5 1S8.8 4 7 4z'
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
 
-const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=1">';
-const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#EBF0F1">${raw(FONTS)}${raw(extra)}`;
+const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=4">';
+const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">';
+const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#EBF0F1">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
 
-export function document_({ title, bodyClass = '', head = '', body, scripts = true }) {
-  return '<!doctype html>' + html`<html lang="en"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">Skip to content</a>${body}${scripts ? raw('<script src="/js/app.js" defer></script>') : ''}</body></html>`;
+export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
+  return '<!doctype html>' + html`<html lang="${lang}"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=3" defer></script>') : ''}</body></html>`;
 }
 
-/* ---------- plan gating ---------- */
-const PLAN_RANK = { starter: 1, growth: 2, multi: 3 };
-export const planAllows = (clinic, min) => PLAN_RANK[clinic.plan] >= PLAN_RANK[min];
+export { planAllows };
+export const ACCENTS = { cobalt: 'Cobalt', teal: 'Teal', plum: 'Plum', forest: 'Forest', brick: 'Brick' };
+const accentClass = (clinic) => `accent-${ACCENTS[clinic?.accent] ? clinic.accent : 'cobalt'}`;
+export const clinicLogo = (clinic, cls = 'logo') => (clinic.logo_path ? html`<img class="${cls}" src="/logo/${clinic.id}" alt="${clinic.name} logo">` : '');
+
+/** EN | தமிழ் switch. Posts so it works without script. */
+export function langToggle(lang, back = '') {
+  if (!tamilAvailable()) return '';
+  return html`<form method="post" action="/lang" class="lang-toggle" aria-label="Screen language"><input type="hidden" name="back" value="${back}">${Object.entries(UI_LANGS).map(([k, v]) => html`<button type="submit" name="lang" value="${k}" lang="${k}" ${k === lang ? raw('aria-pressed="true"') : raw('aria-pressed="false"')}>${k === 'en' ? 'EN' : v}</button>`)}</form>`;
+}
+const draftNote = (lang) => (lang === 'ta' && config.uiTamil === 'preview' ? html`<p class="draft-note" lang="en">Tamil screens are a draft awaiting native speaker review. Untranslated text appears in English.</p>` : '');
+
+export function roleChip(membership, t = (x) => x) {
+  const label = membership.role === 'owner' && membership.is_dentist ? 'Owner + Dentist' : ROLE_LABEL[membership.role];
+  const short = { admin: 'ADM', owner: 'OWN', dentist: 'DR', front_desk: 'DESK', lab: 'LAB' }[membership.role];
+  return html`<span class="role-chip role-${membership.role}" data-short="${short}" title="${t(label)}"><span>${t(label)}</span></span>`;
+}
 
 /* ---------- staff shell ---------- */
 function navItems(req) {
-  const { clinic, role, memberships } = req.staff;
-  const open = db.get('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL', clinic.id).n;
+  const { clinic, role, memberships, can } = req.staff;
+  const count = (sql) => db.get(sql, clinic.id).n;
+  const retention = planAllows(clinic, 'retention');
+  const item = (href, label, ic, cap, extra = {}) => ({ href, label, icon: ic, cap, ...extra });
+  if (role === 'lab') return [{ h: 'Lab' },
+    item('/app/lab', 'Lab queue', 'flask', 'lab_view', { exact: true, count: count("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress')") }),
+    item('/app/lab/done', 'Completed', 'check', 'lab_view'),
+    item('/app/my-settings', 'My settings', 'user')];
+  const branches = memberships.filter((m) => m.role === role).length;
   const items = [
     { h: 'Daily' },
-    { href: '/app', label: 'Today', icon: 'home', perm: 'appointments', exact: true },
-    { href: '/app/queue', label: 'Queue', icon: 'queue', perm: 'queue' },
-    { href: '/app/calls', label: 'Call today', icon: 'phone', perm: 'calls', count: open },
-    { href: '/app/appointments', label: 'Appointments', icon: 'calendar', perm: 'appointments' },
+    item('/app', 'Today', 'home', 'appointments', { exact: true }),
+    item('/app/queue', 'Queue', 'queue', 'queue'),
+    retention && item('/app/calls', 'Call today', 'phone', 'calls', { count: count('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL') }),
+    item('/app/appointments', 'Appointments', 'calendar', 'appointments'),
     { h: 'Patients' },
-    { href: '/app/patients', label: 'Patients', icon: 'users', perm: 'patients' },
-    { href: '/app/treatments', label: 'Treatments', icon: 'track', perm: 'treatments' },
-    { href: '/app/recalls', label: 'Recalls', icon: 'recall', perm: 'calls' },
-    { href: '/app/messages', label: 'Messages', icon: 'chat', perm: 'messages' },
+    item('/app/patients', 'Patients', 'users', 'patients'),
+    item('/app/treatments', 'Treatments', 'track', 'treatments'),
+    item('/app/lab', 'Lab', 'flask', 'lab_view'),
+    retention && item('/app/recalls', 'Recalls', 'recall', 'calls'),
+    item('/app/messages', 'Messages', 'chat', 'messages'),
+    { h: 'Business' },
+    item('/app/billing', 'Billing', 'rupee', 'billing'),
+    item('/app/finance', 'Income and expenses', 'wallet', 'finance'),
+    item('/app/reports', 'Reports', 'chart', 'reports'),
+    can('locations') && (branches > 1 || role === 'admin') && item('/app/locations', 'All locations', 'building', 'locations'),
     { h: 'Clinic' },
-    { href: '/app/reports', label: 'Reports', icon: 'chart', perm: 'reports' },
-    { href: '/app/website', label: 'Website', icon: 'globe', perm: 'content', plan: 'growth' },
-    { href: '/app/content', label: 'Education', icon: 'doc', perm: 'content', plan: 'growth' },
-    { href: '/app/team', label: 'Team', icon: 'team', perm: 'settings' },
-    { href: '/app/import', label: 'Import', icon: 'upload', perm: 'patients' },
-    { href: '/app/settings', label: 'Settings', icon: 'settings', perm: 'settings' }
+    planAllows(clinic, 'education') && item('/app/content', 'Education', 'doc', 'content', { count: count("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'") }),
+    item('/app/team', 'Team', 'team', 'settings'),
+    item('/app/settings', 'Settings', 'settings', 'settings'),
+    { h: 'Setup' },
+    item('/app/setup', 'Setup checklist', 'list', 'setup', { exact: true }),
+    item('/app/setup/branding', 'Branding', 'brush', 'setup'),
+    planAllows(clinic, 'website') && item('/app/setup/website', 'Website', 'globe', 'setup'),
+    item('/app/setup/templates', 'Templates', 'chat', 'setup'),
+    item('/app/setup/import', 'Import', 'upload', 'setup'),
+    item('/app/setup/compliance', 'Compliance check', 'scale', 'setup'),
+    item('/app/setup/plan', 'Plan and branches', 'building', 'setup'),
+    item('/app/setup/deletions', 'Deletion log', 'trash', 'delete'),
+    { h: '' },
+    item('/app/my-settings', 'My settings', 'user')
   ];
-  if (memberships.filter((m) => m.role === 'owner').length > 1 || clinic.plan === 'multi')
-    items.splice(items.length - 4, 0, { href: '/app/locations', label: 'All locations', icon: 'building', perm: 'settings' });
-  return items.filter((i) => i.h || (can(role, i.perm) && (!i.plan || planAllows(clinic, i.plan))));
+  return items.filter((i) => i && (i.h !== undefined || !i.cap || can(i.cap)));
 }
 
-function navHtml(req, path) {
+function navHtml(req) {
   const items = navItems(req);
-  // Drop headings that have no items under them.
-  const clean = items.filter((it, i) => !it.h || (items[i + 1] && !items[i + 1].h));
-  return html`<nav class="nav" aria-label="Main">${clean.map((i) => i.h
-    ? html`<h4>${i.h}</h4>`
-    : html`<a href="${i.href}" ${(i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/')) ? raw('aria-current="page"') : ''}>${icon(i.icon)}<span>${i.label}</span>${i.count ? html`<span class="count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`)}</nav>`;
+  const clean = items.filter((it, i) => it.h === undefined || (items[i + 1] && items[i + 1].h === undefined));
+  const path = req.baseUrl + (req.path === '/' ? '' : req.path);
+  const current = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/'));
+  return html`<nav class="nav" aria-label="Main">${clean.map((i) => i.h !== undefined
+    ? (i.h ? html`<h4>${req.t(i.h)}</h4>` : html`<hr>`)
+    : html`<a href="${i.href}" title="${req.t(i.label)}" ${current(i) ? raw('aria-current="page"') : ''}>${icon(i.icon)}<span>${req.t(i.label)}</span>${i.count ? html`<span class="count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`)}</nav>`;
 }
 
-export function staffPage(req, { title, body, wide = false }) {
-  const { user, clinic, role, memberships } = req.staff;
-  const roleLabel = { owner: 'Owner', dentist: 'Dentist', front_desk: 'Front desk' }[role];
-  const switcher = memberships.length > 1
-    ? html`<form method="post" action="/app/switch" class="clinic-switch"><label class="mono" for="cs${wide ? 'w' : ''}">Clinic</label><select id="cs${wide ? 'w' : ''}" name="clinicId" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select></form>`
-    : html`<div class="clinic-switch"><div class="mono">Clinic</div><strong>${clinic.name}</strong></div>`;
-  const foot = html`<div class="side-foot"><div><strong>${user.name}</strong></div><div>${roleLabel}</div><form method="post" action="/logout" style="margin-top:8px"><button class="btn sm quiet" type="submit">${icon('out')} Sign out</button></form></div>`;
-  const side = html`<a class="brand" href="/app">Svastha One</a>${switcher}${navHtml(req, req.path)}${foot}`;
-  const flash = req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="${req.flash.type === 'error' ? 'alert' : 'status'}">${req.flash.msg}</div>` : '';
+export function flashBox(req) {
+  return req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="${req.flash.type === 'error' ? 'alert' : 'status'}">${req.flash.msg}</div>` : '';
+}
+
+export function staffPage(req, { title, body }) {
+  const { user, clinic, membership, memberships, role } = req.staff;
+  const t = req.t;
+  const switcher = (key) => (memberships.length > 1
+    ? html`<form method="post" action="/app/switch" class="clinic-switch"><label class="mono" for="cs-${key}">${t('Clinic')}</label><select id="cs-${key}" name="clinicId" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select><noscript><button class="btn sm" type="submit">Switch</button></noscript></form>`
+    : html`<div class="clinic-switch"><div class="mono">${t('Clinic')}</div><strong>${clinic.name}</strong></div>`);
+  const brand = html`<a class="brand" href="${homeFor(role)}">${clinicLogo(clinic, 'logo sm')}<span>Svastha One</span></a>`;
+  const foot = html`<div class="side-foot"><div class="who-am-i"><strong>${user.name}</strong>${roleChip(membership, t)}</div>${langToggle(req.lang)}<form method="post" action="/logout"><button class="btn sm quiet" type="submit">${icon('out')} <span>${t('Sign out')}</span></button></form></div>`;
+  const banners = html`${draftNote(req.lang)}${user.must_change_password ? html`<div class="callout" style="margin-bottom:18px">You are using a temporary password. <a href="/app/my-settings">Choose your own</a>.</div>` : ''}`;
   return document_({
-    title: `${title} · ${clinic.name}`,
-    body: html`<div class="app"><aside class="side" aria-label="Sidebar">${side}</aside>
-      <div><header class="topbar"><a class="brand" href="/app">Svastha One</a><details><summary>Menu</summary><div class="menu stack">${switcher}${navHtml(req, req.path)}${foot}</div></details></header>
-      <main id="main" class="main">${flash}${body}</main></div></div>`
+    title: `${title} · ${clinic.name}`, lang: req.lang, bodyClass: `staff ${accentClass(clinic)}`,
+    head: '<link rel="manifest" href="/staff.webmanifest">',
+    body: html`<div class="app"><aside class="side" aria-label="Sidebar">${brand}${switcher('side')}${navHtml(req)}${foot}</aside>
+      <div class="content"><header class="topbar">${brand}${roleChip(membership, t)}<details><summary>${t('Menu')}</summary><div class="menu stack">${switcher('menu')}${navHtml(req)}${foot}</div></details></header>
+      <main id="main" class="main">${flashBox(req)}${banners}${body}</main></div></div>`
   });
 }
 
-export function authPage({ title, body }) {
-  return document_({ title, body: html`<main id="main" class="center-page"><div class="auth-card"><a class="brand" href="/">Svastha One</a>${body}</div></main>` });
+export function authPage({ title, body, lang = 'en', clinic = null, wide = false }) {
+  return document_({ title, lang, bodyClass: accentClass(clinic), body: html`<main id="main" class="center-page"><div class="auth-card ${wide ? 'wide' : ''}"><a class="brand" href="/">Svastha One</a>${draftNote(lang)}${body}</div></main>` });
 }
 
-export function publicPage({ title, description = '', head = '', body, nav = '' }) {
+export function publicPage({ title, description = '', head = '', body, nav = '', clinic = null }) {
   return document_({
-    title,
+    title, bodyClass: accentClass(clinic),
     head: (description ? `<meta name="description" content="${esc(description)}">` : '') + head,
     body: html`<div class="pub">${nav}<main id="main">${body}</main></div>`
   });
 }
 
-export function patientPage(req, { title, body, tab = '' }) {
-  const tabs = [['/p', 'Home', 'home', 'home'], ['/p/appointments', 'Visits', 'calendar', 'appointments'], ['/p/records', 'Records', 'file', 'records'], ['/p/privacy', 'Privacy', 'shield', 'privacy']];
-  const flash = req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="status">${req.flash.msg}</div>` : '';
+export function patientPage(req, { title, body, tab = '', clinic = null }) {
+  const t = req.t;
+  const tabs = [['/p', 'Home', 'home', 'home'], ['/p/teeth', 'My Teeth', 'tooth', 'teeth'], ['/p/appointments', 'Visits', 'calendar', 'appointments'], ['/p/records', 'Records', 'file', 'records'], ['/p/privacy', 'Privacy', 'shield', 'privacy']];
   return document_({
-    title: `${title} · Svastha One`, bodyClass: 'patient',
-    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">',
-    body: html`<div class="pa"><header class="pa-head"><a class="brand" href="/p">Svastha One</a>${req.patientClinics?.length > 1
+    title: `${title} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
+    head: '<link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes">',
+    body: html`<div class="pa"><header class="pa-head"><a class="brand" href="/p">${clinic ? clinicLogo(clinic, 'logo sm') : ''}<span>${req.patientClinic?.name || 'Svastha One'}</span></a>${req.patientClinics?.length > 1
       ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">Clinic</label><select id="pc" name="clinicId" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
-      : html`<span class="muted small">${req.patientClinic?.name || ''}</span>`}</header>
-      <main id="main">${flash}${body}</main></div>
-      <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${label}</span></a>`)}</nav>`
+      : ''}</header>
+      <main id="main">${flashBox(req)}${draftNote(req.lang)}${body}</main></div>
+      <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`
   });
 }
 
 /* ---------- small shared components ---------- */
-export const csrfless = '';
 export function pageHead(title, sub, actions) {
   return html`<div class="page-head"><div><h1>${title}</h1>${sub ? html`<p>${sub}</p>` : ''}</div>${actions ? html`<div class="row">${actions}</div>` : ''}</div>`;
 }
@@ -132,14 +182,18 @@ const STATUS_CHIP = {
   no_show: ['No-show', 'alert'], cancelled: ['Cancelled', ''],
   scheduled: ['Scheduled', 'accent'], confirmed: ['Confirmed', 'ok'], reschedule_requested: ['Wants to move', 'warn'], no_reply: ['No reply', 'alert'], missed: ['Missed', 'alert'], unscheduled: ['Not scheduled', ''],
   active: ['Active', 'accent'], completed: ['Completed', 'ok'], abandoned: ['Abandoned', 'alert'],
-  pending: ['Upcoming', ''], nudged: ['Nudged', 'accent'], lapsed: ['Lapsed', 'alert']
+  pending: ['Upcoming', ''], nudged: ['Nudged', 'accent'], lapsed: ['Lapsed', 'alert'],
+  requested: ['Requested', 'accent'], in_progress: ['In progress', 'warn'], rejected: ['Re-collect needed', 'alert'],
+  open: ['Open', 'warn'], paid: ['Paid', 'ok'], void: ['Void', '']
 };
-export const statusChip = (s) => { const [t, k] = STATUS_CHIP[s] || [s, '']; return chip(t, k); };
+export const statusChip = (s, t = (x) => x) => { const [label, k] = STATUS_CHIP[s] || [s, '']; return chip(t(label), k); };
 
-export const TASK_LABEL = { no_reply: 'No reply', lapsed_recall: 'Lapsed recall', postop_flag: 'Post-op flag', reschedule: 'Wants to reschedule', erasure_request: 'Data deletion request' };
-export const TASK_KIND = { no_reply: 'alert', lapsed_recall: 'warn', postop_flag: 'alert', reschedule: 'accent', erasure_request: 'warn' };
+export const TASK_LABEL = { no_reply: 'No reply', no_show: 'No-show', lapsed_recall: 'Lapsed recall', postop_flag: 'Post-op flag', reschedule: 'Wants to reschedule', erasure_request: 'Data deletion request', enquiry: 'WhatsApp question' };
+export const TASK_KIND = { no_reply: 'alert', no_show: 'alert', lapsed_recall: 'warn', postop_flag: 'alert', reschedule: 'accent', erasure_request: 'warn', enquiry: 'accent' };
 
 export function track(sittings) {
-  return html`<div class="track" role="list" aria-label="Sittings">${sittings.map((s) => html`<span role="listitem" class="dot ${s.status}" title="Sitting ${s.seq}: ${s.status.replace('_', ' ')}">${s.seq}</span>`)}</div>`;
+  return html`<div class="track" role="list" aria-label="Sittings">${sittings.map((s) => html`<span role="listitem" class="dot ${s.status}" title="Sitting ${s.seq}: ${s.status.replaceAll('_', ' ')}">${s.seq}</span>`)}</div>`;
 }
-export const rupees = (n) => '₹' + new Intl.NumberFormat('en-IN').format(Math.round(n || 0));
+export const rupees = (n) => (n < 0 ? '−₹' : '₹') + new Intl.NumberFormat('en-IN').format(Math.abs(Math.round(n || 0)));
+export const percent = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : '–');
+export const stat = (label, value, small = '', kind = '', href = '') => html`<div class="stat ${kind}"><span class="label">${label}</span><b>${value}</b>${small ? html`<small>${small}</small>` : ''}${href ? html`<small><a href="${href}">Open</a></small>` : ''}</div>`;

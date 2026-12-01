@@ -38,14 +38,37 @@ const ok = (res, what) => assert.equal(res.status, 200, `${what}: expected 200, 
 
 let staff, clinic, patientId;
 
-test('sign-up creates a clinic and signs the owner in', async () => {
-  staff = browser();
-  const res = await staff.post('/signup', { name: 'Dr Asha', email: 'asha@clinic.test', password: 'a-long-password', clinic: 'Asha Dental', city: 'Chennai', phone: '9840011111', terms: 'on' });
-  assert.equal(res.status, 302);
-  assert.equal(loc(res), '/app');
+const ONBOARD = {
+  clinic: 'Asha Dental', city: 'Chennai', phone: '9840011111', address: '5 Main Rd', lang: 'en', accent: 'teal', plan: 'retain',
+  admin_name: 'Setup Admin', admin_email: 'admin@clinic.test', admin_password: 'a-long-password',
+  owner_name: 'Dr Asha', owner_email: 'asha@clinic.test', owner_password: 'a-long-password', owner_is_dentist: '1', owner_qualification: 'BDS', owner_reg: 'TN-1',
+  staff_role: 'front_desk', staff_name: 'Desk Person', staff_email: 'desk@clinic.test', staff_password: 'a-long-password', staff_qualification: '', staff_reg: '',
+  open1: '09:30', close1: '18:00', open2: '09:30', close2: '18:00', open3: '09:30', close3: '18:00', open4: '09:30', close4: '18:00', open5: '09:30', close5: '18:00', open6: '09:30', close6: '14:00',
+  slot: '30', reminderDays: '2', postop: '24', feeRecall: '800', terms: '1'
+};
+let admin;
+const signIn = async (email, password = 'a-long-password') => { resetRateLimits(); const b = browser(); await b.post('/login', { email, password }); assert.ok(b.jar.has('sv_staff'), `sign in ${email}`); return b; };
+
+test('a fresh install greets, onboards once, then locks', async () => {
+  const anon = browser();
+  assert.match((await anon.get('/')).text_, /Start Clinic Setup/);
+  ok(await anon.get('/onboarding'), 'wizard');
+  const bad = await anon.post('/onboarding', { ...ONBOARD, owner_qualification: '' });
+  assert.equal(bad.status, 302);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM clinics').n, 0, 'nothing half-created');
+  admin = browser();
+  const res = await admin.post('/onboarding', ONBOARD);
+  assert.equal(loc(res), '/app/setup', res.text_.slice(0, 200));
   clinic = db.get("SELECT * FROM clinics WHERE slug = 'asha-dental'");
-  assert.ok(clinic);
-  db.run("UPDATE memberships SET qualification = 'BDS', council_reg = 'TN-1' WHERE clinic_id = ?", clinic.id);
+  assert.equal(clinic.plan, 'retain');
+  assert.deepEqual(db.all('SELECT role FROM memberships ORDER BY role').map((m) => m.role), ['admin', 'front_desk', 'owner']);
+  assert.equal((await browser().get('/onboarding')).status, 403, 'locked');
+  assert.equal((await browser().post('/onboarding', ONBOARD)).status, 403, 'locked for posts');
+  const greet = await browser().get('/');
+  assert.match(greet.text_, /Asha Dental/);
+  assert.doesNotMatch(greet.text_, /₹/, 'no marketing or prices on the front door');
+  assert.equal((await browser().get('/signup')).status, 404);
+  staff = await signIn('asha@clinic.test'); // owner who is also a dentist
 });
 
 test('unauthenticated visitors are sent to sign in; wrong password is refused', async () => {
@@ -77,7 +100,7 @@ test('staff can add a patient, start a treatment and schedule a sitting', async 
   patientId = loc(r).split('/').pop();
   r = await staff.post(`/app/patients/${patientId}/treatments`, { name: 'Root canal', totalSittings: '3', feePerSitting: '3500' });
   assert.equal(r.status, 302);
-  assert.match(loc(r), /\?sitting=/);
+  assert.match(loc(r), /[?&]sitting=/);
   const sittingId = loc(r).split('sitting=')[1];
   const date = futureWeekday(4);
   const slots = await staff.get(`/app/api/slots?date=${date}`);
@@ -89,20 +112,26 @@ test('staff can add a patient, start a treatment and schedule a sitting', async 
 });
 
 test('every staff page renders (and plan-gated pages are gated)', async () => {
-  for (const p of ['/app', '/app/queue', '/app/calls', '/app/appointments', '/app/patients', `/app/patients/${patientId}`, '/app/treatments', '/app/recalls', '/app/reports', '/app/messages', '/app/team', '/app/import', '/app/settings', '/app/locations', '/app/import/template.csv', '/app/reports.csv'])
+  for (const p of ['/app', '/app?view=chair', '/app/queue', '/app/queue?view=list', '/app/calls', '/app/appointments', '/app/patients', `/app/patients/${patientId}`, '/app/treatments', '/app/lab', '/app/recalls', '/app/reports', '/app/messages', '/app/billing', '/app/finance', '/app/content', '/app/team', '/app/settings', '/app/settings?tab=plan', '/app/settings?tab=activity', '/app/my-settings', '/app/reports.csv'])
     ok(await staff.get(p), p);
-  assert.equal((await staff.get('/app/website')).status, 402, 'starter plan has no website');
-  db.run("UPDATE clinics SET plan = 'growth' WHERE id = ?", clinic.id);
-  for (const p of ['/app/website', '/app/content']) ok(await staff.get(p), p);
+  for (const tab of ['overview', 'treatments', 'records', 'teeth', 'lab', 'consent', 'billing', 'timeline']) ok(await staff.get(`/app/patients/${patientId}?tab=${tab}`), tab);
+  for (const p of ['/app/setup', '/app/setup/branding', '/app/setup/templates', '/app/setup/import', '/app/setup/compliance', '/app/setup/plan', '/app/setup/deletions', '/app/locations']) {
+    ok(await admin.get(p), p);
+    if (p.startsWith('/app/setup')) assert.equal((await staff.get(p)).status, 403, `owner cannot open ${p}`);
+  }
+  assert.equal((await admin.get('/app/setup/website')).status, 402, 'website needs Discover');
+  db.run('UPDATE clinics SET discover = 1 WHERE id = ?', clinic.id);
+  ok(await admin.get('/app/setup/website'), 'website');
+  const plan = (await staff.get('/app/settings?tab=plan')).text_;
+  assert.match(plan, /₹5,499/); assert.match(plan, /₹6,489/);
 });
 
 test('website publishing is blocked until the compliance checklist passes', async () => {
   const form = (about) => ({ about, name: 'Check-up', fee_min: '500', fee_max: '1500', maps: '', published: '1' });
-  await staff.post('/app/settings', { name: 'Asha Dental', phone: '9840011111', city: 'Chennai', address: '5 Main Rd', lang: 'en', open1: '09:30', close1: '18:00', open2: '09:30', close2: '18:00', open3: '09:30', close3: '18:00', open4: '09:30', close4: '18:00', open5: '09:30', close5: '18:00', open6: '09:30', close6: '14:00', slot: '30', reminderDays: '2', postop: '24', feeRecall: '800' });
-  let r = await staff.post('/app/website', form('The best dentist in Chennai with 100% satisfied patients.'));
+  let r = await admin.post('/app/setup/website', form('The best dentist in Chennai with 100% satisfied patients.'));
   assert.equal(r.status, 302);
   assert.equal(db.get('SELECT published FROM sites WHERE clinic_id = ?', clinic.id).published, 0);
-  r = await staff.post('/app/website', form('A general dental clinic in Mylapore. Appointments only.'));
+  r = await admin.post('/app/setup/website', form('A general dental clinic in Mylapore. Appointments only.'));
   assert.equal(db.get('SELECT published FROM sites WHERE clinic_id = ?', clinic.id).published, 1);
   const site = await browser().get('/c/asha-dental');
   ok(site, 'public site');
@@ -126,7 +155,7 @@ test('education articles need a dentist approval and pass the linter', async () 
 
 test('public landing, legal, booking pages render; online booking creates a patient and appointment', async () => {
   const pub = browser();
-  for (const p of ['/', '/privacy', '/terms', '/healthz', '/login', '/signup', '/p/login']) ok(await pub.get(p), p);
+  for (const p of ['/', '/privacy', '/terms', '/healthz', '/login', '/p/login']) ok(await pub.get(p), p);
   const date = futureWeekday(6);
   const page = await pub.get(`/c/asha-dental/book?date=${date}`);
   ok(page, 'booking page');
@@ -141,26 +170,30 @@ test('public landing, legal, booking pages render; online booking creates a pati
 });
 
 test('tenant isolation: another clinic cannot open this clinic\'s patient', async () => {
-  const other = browser();
-  await other.post('/signup', { name: 'Dr Other', email: 'other@clinic.test', password: 'a-long-password', clinic: 'Other Dental', city: 'Pune', phone: '9822011111', terms: 'on' });
-  const r = await other.get(`/app/patients/${patientId}`);
-  assert.equal(r.status, 404);
+  const { createClinic, createUser } = await import('../src/bootstrap.js');
+  const uid = createUser({ name: 'Dr Other', email: 'other@clinic.test', password: 'a-long-password' });
+  createClinic({ name: 'Other Dental', city: 'Pune', ownerUserId: uid, ownerIsDentist: true, plan: 'retain' });
+  const other = await signIn('other@clinic.test');
+  assert.equal((await other.get(`/app/patients/${patientId}`)).status, 404);
   const sit = db.get('SELECT id FROM sittings WHERE patient_id = ? LIMIT 1', patientId).id;
-  const w = await other.post(`/app/sittings/${sit}/done`, {});
-  assert.equal(db.get('SELECT status FROM sittings WHERE id = ?', sit).status !== 'done', true, 'cannot change another clinic\'s sitting');
-  const list = await other.get('/app/patients');
-  assert.doesNotMatch(list.text_, /Meera/);
+  await other.post(`/app/sittings/${sit}/done`, {});
+  assert.notEqual(db.get('SELECT status FROM sittings WHERE id = ?', sit).status, 'done', 'cannot change another clinic\'s sitting');
+  assert.doesNotMatch((await other.get('/app/patients')).text_, /Meera/);
 });
 
 test('front desk role cannot reach owner-only pages', async () => {
-  const uid = (await import('../src/bootstrap.js')).createUser({ name: 'Desk', email: 'desk@clinic.test', password: 'a-long-password' });
-  db.run("INSERT INTO memberships (user_id, clinic_id, role) VALUES (?,?,'front_desk')", uid, clinic.id);
-  const desk = browser();
-  resetRateLimits();
-  await desk.post('/login', { email: 'desk@clinic.test', password: 'a-long-password' });
+  const desk = await signIn('desk@clinic.test');
   ok(await desk.get('/app/patients'), 'desk patients');
   assert.equal((await desk.get('/app/settings')).status, 403);
   assert.equal((await desk.get('/app/team')).status, 403);
+  assert.match((await desk.get('/app/settings')).text_, /ask the owner of Asha Dental/);
+  assert.match((await desk.get('/app/reports')).text_, /owner and dentists/);
+  assert.equal((await desk.get('/app/finance')).status, 403);
+  const record = (await desk.get(`/app/patients/${patientId}?tab=records`)).text_;
+  assert.match(record, /Records are added by the clinic/);
+  assert.doesNotMatch(record, /Write a prescription/, 'no write form for reception');
+  await desk.post(`/app/patients/${patientId}/documents`, { kind: 'note', title: 'x', body: 'y' });
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM documents').n, 0);
 });
 
 test('WhatsApp webhook needs the secret and routes a reply', async () => {
@@ -218,20 +251,48 @@ test('documents: upload sniffing, signed links and expiry', async () => {
   assert.equal((await browser().get(`/files/${doc.id}`)).status, 404, 'unsigned link');
 });
 
-test('import: lapsed patients land on Call today; bad rows are reported', async () => {
+test('import is admin only: lapsed patients land on Call today; bad rows are reported', async () => {
   const csv = 'name,phone,language,last_visit,whatsapp_consent\nOld Patient,9840088881,en,2025-01-10,yes\nBad Phone,123,en,,no\nNew Patient,9840088882,hi,,no';
-  const r = await staff.post('/app/import', { csv, confirm: 'on' });
-  assert.equal(r.status, 302);
+  assert.equal((await staff.post('/app/setup/import', { csv, confirm: 'on' })).status, 403);
+  assert.equal((await admin.post('/app/setup/import', { csv, confirm: 'on' })).status, 302);
   assert.equal(db.get("SELECT COUNT(*) AS n FROM patients WHERE phone IN ('+919840088881','+919840088882')").n, 2);
   assert.ok(D.openTasks(clinic.id).some((t) => t.kind === 'lapsed_recall' && t.patient_name === 'Old Patient'));
 });
 
-test('erasing a patient removes personal data but keeps the audit trail', async () => {
-  const r = await staff.post(`/app/patients/${patientId}/erase`, {});
-  assert.equal(r.status, 302);
+test('only the admin deletes, with a reason; dentists correct instead', async () => {
+  await staff.post(`/app/patients/${patientId}/documents`, { kind: 'prescription', title: 'Rx', body: 'Original text', shared: '1' });
+  const d = db.get("SELECT * FROM documents WHERE title = 'Rx'");
+  await staff.post(`/app/documents/${d.id}/addendum`, { body: 'Corrected dose' });
+  assert.equal(db.get('SELECT body FROM documents WHERE id = ?', d.id).body, 'Original text');
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM documents WHERE addendum_of = ?', d.id).n, 1);
+  const appt = db.get('SELECT id FROM appointments WHERE patient_id = ? LIMIT 1', patientId);
+  const desk = await signIn('desk@clinic.test');
+  for (const who of [staff, desk]) {
+    assert.equal((await who.post(`/app/delete/document/${d.id}`, { reason: 'trying anyway' })).status, 403);
+    assert.equal((await who.post(`/app/delete/appointment/${appt.id}`, { reason: 'trying anyway' })).status, 403);
+    assert.equal((await who.post(`/app/patients/${patientId}/erase`, { reason: 'trying anyway', confirmName: 'Meera Krishnan' })).status, 403);
+  }
+  assert.doesNotMatch((await staff.get(`/app/patients/${patientId}?tab=records`)).text_, /Delete permanently/);
+  assert.match((await admin.get(`/app/patients/${patientId}?tab=records`)).text_, /Delete permanently/);
+  await admin.post(`/app/delete/document/${d.id}`, { reason: '' });
+  assert.ok(db.get('SELECT 1 FROM documents WHERE id = ?', d.id), 'a reason is required');
+  await admin.post(`/app/delete/document/${d.id}`, { reason: 'Duplicate test entry' });
+  assert.ok(!db.get('SELECT 1 FROM documents WHERE id = ?', d.id));
+  assert.match(db.get("SELECT meta FROM audit_log WHERE action = 'record.delete'").meta, /Duplicate test entry/);
+  await admin.post(`/app/patients/${patientId}/documents`, { kind: 'note', title: 'Admin note', body: 'no' });
+  assert.ok(!db.get("SELECT 1 FROM documents WHERE title = 'Admin note'"), 'admin cannot write clinical records');
+});
+
+test('erasure: patient request needs owner approval, then the admin erases', async () => {
+  const body = { reason: 'Patient request', confirmName: 'Meera Krishnan' };
+  await admin.post(`/app/patients/${patientId}/erase`, body);
+  assert.equal(db.get('SELECT deleted_at FROM patients WHERE id = ?', patientId).deleted_at, null, 'blocked until approved');
+  const task = db.get("SELECT id FROM tasks WHERE kind = 'erasure_request' AND resolved_at IS NULL");
+  assert.equal((await admin.post(`/app/erasure/${task.id}/approve`, {})).status, 403, 'only the owner approves');
+  await staff.post(`/app/erasure/${task.id}/approve`, {});
+  assert.equal((await admin.post(`/app/patients/${patientId}/erase`, body)).status, 302);
   const p = db.get('SELECT * FROM patients WHERE id = ?', patientId);
   assert.equal(p.name, 'Erased patient');
-  assert.ok(p.deleted_at);
   assert.equal(db.get('SELECT COUNT(*) AS n FROM documents WHERE patient_id = ?', patientId).n, 0);
   assert.ok(db.get("SELECT 1 FROM audit_log WHERE action = 'patient.erase'"));
   assert.equal((await staff.get(`/app/patients/${patientId}`)).status, 404);

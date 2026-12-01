@@ -11,6 +11,9 @@ import {
   nowIso, addMs, addDays, localDate, localTime, localToIso, weekday, addMonthsDate, addDaysDate
 } from './lib/dates.js';
 import { sendTemplate, logInbound } from './lib/whatsapp/index.js';
+import { planAllows } from './lib/roles.js';
+import { removeFile } from './lib/files.js';
+import { answerEnquiry } from './services/receptionist.js';
 
 export class UserError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; this.expose = true; }
@@ -25,9 +28,11 @@ export const getPatient = (clinicId, patientId) =>
 export const bookingLink = (clinic) => `${config.baseUrl}/c/${clinic.slug}/book`;
 export const patientAppLink = () => `${config.baseUrl}/p`;
 export const clinicHours = (clinic) => { try { return JSON.parse(clinic.hours_json || '{}'); } catch { return {}; } };
+/** Everyone who treats patients: dentists, and owners who are also dentists. */
 export const dentists = (clinicId) => db.all(
   `SELECT u.id, u.name, m.council_reg, m.qualification FROM memberships m JOIN users u ON u.id = m.user_id
-   WHERE m.clinic_id = ? AND m.role IN ('dentist','owner') AND m.active = 1 AND m.qualification IS NOT NULL ORDER BY u.name`, clinicId);
+   WHERE m.clinic_id = ? AND (m.role = 'dentist' OR (m.role = 'owner' AND m.is_dentist = 1)) AND m.active = 1 ORDER BY u.name`, clinicId);
+export const isClinicDentist = (clinicId, userId) => dentists(clinicId).some((d) => d.id === userId);
 
 /* ---------- patients ---------- */
 export function createPatient(clinic, input, by = {}) {
@@ -102,6 +107,7 @@ export function bookAppointment(clinic, patient, { startsAt, reason = null, sour
   const free = availableSlots(clinic, localDate(start), dentistId, source === 'front_desk' ? '1970-01-01T00:00:00Z' : nowIso())
     .some((s) => s.startsAt === start);
   need(free, 'That slot is no longer available. Pick another time.', 409);
+  need(!dentistId || isClinicDentist(clinic.id, dentistId), 'Choose a dentist of this clinic.');
   const aid = id('ap_');
   db.tx(() => {
     db.run('INSERT INTO appointments (id, clinic_id, patient_id, dentist_id, sitting_id, starts_at, ends_at, reason, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -126,13 +132,19 @@ export async function bookAndConfirm(clinic, patient, input, by) {
 export const whenText = (iso) => `${new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))}`;
 
 export function cancelAppointment(clinic, apptId, by = {}) {
-  const r = db.run("UPDATE appointments SET status = 'cancelled' WHERE id = ? AND clinic_id = ? AND status = 'booked'", apptId, clinic.id);
-  need(r.changes === 1, 'Only upcoming appointments can be cancelled.');
-  audit({ clinicId: clinic.id, ...by.actor, action: 'appointment.cancel', entity: 'appointment', entityId: apptId });
+  db.tx(() => {
+    const a = db.get("SELECT * FROM appointments WHERE id = ? AND clinic_id = ? AND status = 'booked'", apptId, clinic.id);
+    need(a, 'Only upcoming appointments can be cancelled.');
+    db.run("UPDATE appointments SET status = 'cancelled' WHERE id = ?", a.id);
+    // Without this the sitting keeps its date: a reminder goes out and it is later counted as missed.
+    if (a.sitting_id) db.run("UPDATE sittings SET status = 'unscheduled', scheduled_at = NULL, reminder_sent_at = NULL, reply = NULL, flagged_at = COALESCE(flagged_at, ?) WHERE id = ? AND status != 'done'", nowIso(), a.sitting_id);
+    audit({ clinicId: clinic.id, ...by.actor, action: 'appointment.cancel', entity: 'appointment', entityId: apptId });
+  });
 }
 
 /* ---------- treatments and sittings ---------- */
 export function createTreatment(clinic, patient, { name, totalSittings, feePerSitting = 0, dentistId = null }, by = {}) {
+  need(!dentistId || isClinicDentist(clinic.id, dentistId), 'Choose a dentist of this clinic.');
   name = String(name || '').trim();
   need(name, 'Enter the treatment name.');
   const total = Math.floor(Number(totalSittings));
@@ -186,26 +198,38 @@ export function markSittingDone(clinic, sittingId, by = {}) {
 }
 
 /* ---------- visits, queue and recalls ---------- */
-const QUEUE_FLOW = { booked: ['arrived', 'cancelled', 'no_show'], arrived: ['in_consult', 'no_show'], in_consult: ['done'] };
+export const QUEUE_FLOW = { booked: ['arrived', 'cancelled', 'no_show'], arrived: ['in_consult', 'no_show'], in_consult: ['done'] };
+export const NO_SHOW_REASONS = ['No reason known', 'Unreachable', 'Asked to reschedule', 'Unwell', 'Travel or work'];
 
-export function advanceAppointment(clinic, apptId, status, by = {}) {
+export function advanceAppointment(clinic, apptId, status, by = {}, { reason = null } = {}) {
   const a = db.get('SELECT * FROM appointments WHERE id = ? AND clinic_id = ?', apptId, clinic.id);
   need(a, 'Appointment not found.', 404);
   need((QUEUE_FLOW[a.status] || []).includes(status), `Cannot move from ${a.status} to ${status}.`);
   let result = {};
   db.tx(() => {
-    db.run('UPDATE appointments SET status = ?, arrived_at = COALESCE(arrived_at, ?) WHERE id = ?', status, status === 'arrived' ? nowIso() : null, a.id);
-    if (status === 'done') result = completeVisit(clinic, a, by);
-    if (status === 'no_show' && a.sitting_id) {
-      db.run("UPDATE sittings SET status = 'missed', flagged_at = COALESCE(flagged_at, ?) WHERE id = ? AND status != 'done'", nowIso(), a.sitting_id);
-      openTask(clinic.id, a.patient_id, 'no_reply', 'sitting', a.sitting_id, 'Missed the sitting. Call to rebook.');
-    } else if (status === 'no_show') {
-      openTask(clinic.id, a.patient_id, 'reschedule', 'appointment', a.id, 'Did not attend. Call to rebook.');
+    if (status === 'no_show') recordNoShow(clinic, a, { reason, by });
+    else {
+      db.run('UPDATE appointments SET status = ?, arrived_at = COALESCE(arrived_at, ?) WHERE id = ?', status, status === 'arrived' ? nowIso() : null, a.id);
+      if (status === 'done') result = completeVisit(clinic, a, by);
     }
     audit({ clinicId: clinic.id, ...by.actor, action: `appointment.${status}`, entity: 'appointment', entityId: a.id });
   });
   return result;
 }
+
+/** A missed visit: permanent timeline entry, sitting marked missed, and a call to rebook (Retain). */
+export function recordNoShow(clinic, appt, { reason = null, by = {}, at = nowIso() } = {}) {
+  const note = String(reason || '').trim().slice(0, 120) || null;
+  db.run("UPDATE appointments SET status = 'no_show', no_show_reason = ? WHERE id = ?", note, appt.id);
+  db.run("INSERT INTO patient_events (id, clinic_id, patient_id, kind, appointment_id, dentist_id, note, created_by, created_at) VALUES (?,?,?,'no_show',?,?,?,?,?)",
+    id('ev_'), clinic.id, appt.patient_id, appt.id, appt.dentist_id, note, by.actor?.actorId ?? null, at);
+  if (appt.sitting_id)
+    db.run("UPDATE sittings SET status = 'missed', flagged_at = COALESCE(flagged_at, ?) WHERE id = ? AND status != 'done'", at, appt.sitting_id);
+  openTask(clinic.id, appt.patient_id, 'no_show', appt.sitting_id ? 'sitting' : 'appointment', appt.sitting_id || appt.id,
+    `Did not attend${appt.sitting_id ? ' the sitting' : ''}${note ? ` (${note.toLowerCase()})` : ''}. Call to rebook.`);
+}
+export const noShowCount = (clinicId, patientId) =>
+  db.get("SELECT COUNT(*) AS n FROM patient_events WHERE clinic_id = ? AND patient_id = ? AND kind = 'no_show'", clinicId, patientId).n;
 
 function completeVisit(clinic, appt, by) {
   const visitDate = localDate(appt.starts_at);
@@ -225,6 +249,7 @@ function completeVisit(clinic, appt, by) {
 }
 
 export function createPostop(clinic, patient, procedure, performedAt = nowIso(), by = {}) {
+  need(planAllows(clinic, 'retention'), 'Post-op check-ins are part of the Retain plan.', 402);
   const pid = id('po_');
   db.run('INSERT INTO postops (id, clinic_id, patient_id, procedure, performed_at, due_at) VALUES (?,?,?,?,?,?)',
     pid, clinic.id, patient.id, String(procedure).trim() || 'procedure', performedAt, addMs(performedAt, clinic.postop_hours * 3600e3));
@@ -233,9 +258,18 @@ export function createPostop(clinic, patient, procedure, performedAt = nowIso(),
 }
 
 /* ---------- tasks (the Call today list) ---------- */
+// Core clinics get only requests a patient made themselves. Everything else is follow-up (Retain).
+const ALWAYS = ['reschedule', 'erasure_request'];
 export function openTask(clinicId, patientId, kind, refType, refId, note) {
-  const exists = db.get('SELECT id FROM tasks WHERE clinic_id = ? AND kind = ? AND ref_type IS ? AND ref_id IS ? AND resolved_at IS NULL', clinicId, kind, refType, refId);
-  if (exists) return exists.id;
+  if (!ALWAYS.includes(kind) && !planAllows(getClinic(clinicId), 'retention')) return null;
+  // One open call per missed or silent sitting, whichever problem showed up first.
+  const same = ['no_reply', 'no_show'].includes(kind) ? "('no_reply','no_show')" : null;
+  const exists = db.get(`SELECT id, kind FROM tasks WHERE clinic_id = ? AND ${same ? `kind IN ${same}` : 'kind = ?'} AND ref_type IS ? AND ref_id IS ? AND resolved_at IS NULL`,
+    ...(same ? [clinicId, refType, refId] : [clinicId, kind, refType, refId]));
+  if (exists) {
+    if (kind === 'no_show' && exists.kind === 'no_reply') db.run('UPDATE tasks SET kind = ?, note = ? WHERE id = ?', kind, note, exists.id);
+    return exists.id;
+  }
   const tid = id('tk_');
   db.run('INSERT INTO tasks (id, clinic_id, patient_id, kind, ref_type, ref_id, note, created_at) VALUES (?,?,?,?,?,?,?,?)',
     tid, clinicId, patientId, kind, refType, refId, note, nowIso());
@@ -250,7 +284,7 @@ export function resolveTask(clinicId, taskId, outcome, by = {}) {
 export const openTasks = (clinicId) => db.all(
   `SELECT k.*, p.name AS patient_name, p.phone AS patient_phone, p.opt_in FROM tasks k JOIN patients p ON p.id = k.patient_id
    WHERE k.clinic_id = ? AND k.resolved_at IS NULL AND p.deleted_at IS NULL
-   ORDER BY CASE k.kind WHEN 'postop_flag' THEN 0 WHEN 'no_reply' THEN 1 WHEN 'reschedule' THEN 2 WHEN 'erasure_request' THEN 3 ELSE 4 END, k.created_at`, clinicId);
+   ORDER BY CASE k.kind WHEN 'postop_flag' THEN 0 WHEN 'enquiry' THEN 1 WHEN 'no_show' THEN 2 WHEN 'no_reply' THEN 3 WHEN 'reschedule' THEN 4 WHEN 'erasure_request' THEN 5 ELSE 6 END, k.created_at`, clinicId);
 
 /* ---------- inbound WhatsApp replies ---------- */
 export async function handleInbound(rawPhone, rawText) {
@@ -261,14 +295,15 @@ export async function handleInbound(rawPhone, rawText) {
   if (!patients.length) return { handled: false, reason: 'unknown_sender' };
   const ids = patients.map((p) => p.id);
   const marks = ids.map(() => '?').join(',');
-  const last = db.get(`SELECT * FROM messages WHERE direction = 'out' AND status = 'sent' AND ref_id IS NOT NULL AND patient_id IN (${marks}) ORDER BY created_at DESC LIMIT 1`, ...ids);
+  const last = db.get(`SELECT * FROM messages WHERE direction = 'out' AND status = 'sent' AND ref_type IN ('sitting','appointment','recall','postop') AND patient_id IN (${marks}) ORDER BY created_at DESC, rowid DESC LIMIT 1`, ...ids);
   const patient = last ? patients.find((p) => p.id === last.patient_id) : patients[0];
   const clinic = getClinic(patient.clinic_id);
   logInbound({ clinicId: clinic.id, patientId: patient.id, body: text.slice(0, 500) });
 
   if (/^stop$/i.test(text)) { setOptIn(clinic, patient, false, 'whatsapp_reply', { actorType: 'patient', actorId: phone }); return { handled: true, action: 'opt_out' }; }
-  const choice = text.replace(/[^\dA-Za-z]/g, '')[0];
-  if (!last || !['1', '2'].includes(choice)) return { handled: false, reason: 'no_context' };
+  const choice = /^\s*([12])\s*[.!)]?\s*$/.exec(text)?.[1];
+  // Anything that is not an answer to our question goes to the receptionist (Retain).
+  if (!last || !choice) return answerEnquiry(clinic, patient, text);
   const vars = { link: bookingLink(clinic) };
   const send = (template, extra = {}) => sendTemplate({ clinic, patient, template, vars: { ...vars, ...extra } });
 
@@ -335,7 +370,16 @@ export function report(clinicId, sinceIso) {
   const monthly = db.all(
     `SELECT substr(created_at,1,7) AS month, SUM(amount) AS amount, COUNT(*) AS count FROM recoveries
      WHERE clinic_id = ? GROUP BY month ORDER BY month DESC LIMIT 6`, clinicId).reverse();
-  return { appts, done, noShow, noShowRate: appts ? noShow / (done + noShow || 1) : 0, sittingsRecovered, recallsConverted, revenue, recallsSent, remindersSent, started, completed, abandoned, monthly };
+  const postopsSent = n('SELECT COUNT(*) AS n FROM postops WHERE clinic_id = ? AND sent_at >= ?');
+  const postopsFlagged = n('SELECT COUNT(*) AS n FROM postops WHERE clinic_id = ? AND sent_at >= ? AND flagged = 1');
+  const byDentist = db.all(
+    `SELECT COALESCE(u.name, 'Not assigned') AS name, SUM(a.status = 'no_show') AS noShow, SUM(a.status IN ('done','no_show')) AS visits
+     FROM appointments a LEFT JOIN users u ON u.id = a.dentist_id WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.status IN ('done','no_show')
+     GROUP BY a.dentist_id ORDER BY noShow DESC`, clinicId, sinceIso);
+  const repeat = db.all(
+    `SELECT p.id, p.name, p.phone, COUNT(*) AS count, MAX(e.created_at) AS last FROM patient_events e JOIN patients p ON p.id = e.patient_id
+     WHERE e.clinic_id = ? AND e.kind = 'no_show' AND p.deleted_at IS NULL GROUP BY p.id HAVING COUNT(*) >= 2 ORDER BY count DESC, last DESC LIMIT 50`, clinicId);
+  return { postopsSent, postopsFlagged, byDentist, repeat, appts, done, noShow, noShowRate: appts ? noShow / (done + noShow || 1) : 0, sittingsRecovered, recallsConverted, revenue, recallsSent, remindersSent, started, completed, abandoned, monthly };
 }
 
 /** Data-health signal for the owner: share of today's finished visits that have stage data. */
@@ -346,6 +390,8 @@ export function dataHealth(clinicId) {
   const active = db.get("SELECT COUNT(*) AS n FROM treatments WHERE clinic_id = ? AND status = 'active'", clinicId).n;
   return { visits, activeTreatments: active, unscheduled: stale, ok: stale === 0 };
 }
+/** Green under 10%, amber up to 20%, red above. */
+export const noShowBand = (rate) => (rate < 0.1 ? 'ok' : rate <= 0.2 ? 'warn' : 'alert');
 
 /* ---------- DPDP: access and erasure ---------- */
 export function exportPatient(clinic, patientId) {
@@ -359,23 +405,40 @@ export function exportPatient(clinic, patientId) {
     appointments: q('SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ?'),
     recalls: q('SELECT * FROM recalls WHERE patient_id = ? AND clinic_id = ?'),
     documents: q('SELECT id, kind, title, body, mime, size, created_at FROM documents WHERE patient_id = ? AND clinic_id = ?'),
+    timeline: q('SELECT kind, note, created_at FROM patient_events WHERE patient_id = ? AND clinic_id = ?'),
+    toothChart: q('SELECT tooth_code, dentition_type, condition, severity, notes, patient_note, recorded_at FROM tooth_conditions WHERE patient_id = ? AND clinic_id = ?'),
+    extraTeeth: q('SELECT tooth_code, dentition_type, anchor_tooth, position_label, created_at FROM tooth_extra WHERE patient_id = ? AND clinic_id = ?'),
+    toothTreatments: q('SELECT tooth_code, treatment_name, fee, status, created_at FROM tooth_treatments WHERE patient_id = ? AND clinic_id = ?'),
+    prescriptions: q('SELECT prescription_number, diagnosis, advice, status, created_at FROM prescriptions WHERE patient_id = ? AND clinic_id = ?'),
+    labOrders: q('SELECT order_code, test_type, tooth_code, status, result_summary, created_at, completed_at FROM lab_orders WHERE patient_id = ? AND clinic_id = ?'),
+    consentForms: q('SELECT title, status, sign_method, signer_name, signed_at, created_at FROM consent_forms WHERE patient_id = ? AND clinic_id = ?'),
+    bills: q('SELECT number, status, total, paid, created_at FROM invoices WHERE patient_id = ? AND clinic_id = ?'),
     messages: q('SELECT direction, template, body, created_at FROM messages WHERE patient_id = ? AND clinic_id = ?'),
     consents: q('SELECT purpose, granted, source, created_at FROM consents WHERE patient_id = ? AND clinic_id = ?')
   };
 }
 
-/** Erase a patient's personal data on request. Anonymous aggregates (recovered revenue) remain. */
-export function erasePatient(clinic, patientId, by = {}, removeFile = () => {}) {
+/**
+ * Erase a patient's personal data on request. Bills are financial records the clinic must keep, so
+ * they stay attached to the anonymised row. Anonymous aggregates (recovered revenue) remain.
+ */
+export function erasePatient(clinic, patientId, by = {}, reason = null) {
   const p = db.get('SELECT * FROM patients WHERE id = ? AND clinic_id = ?', patientId, clinic.id);
   need(p && !p.deleted_at, 'Patient not found.', 404);
+  const files = [
+    ...db.all('SELECT path FROM documents WHERE patient_id = ? AND clinic_id = ? AND path IS NOT NULL', patientId, clinic.id).map((d) => d.path),
+    ...db.all('SELECT signature_data_path AS path FROM consent_forms WHERE patient_id = ? AND clinic_id = ? AND signature_data_path IS NOT NULL', patientId, clinic.id).map((d) => d.path)
+  ];
   db.tx(() => {
-    for (const d of db.all('SELECT path FROM documents WHERE patient_id = ? AND clinic_id = ? AND path IS NOT NULL', patientId, clinic.id)) removeFile(d.path);
-    db.run('DELETE FROM documents WHERE patient_id = ? AND clinic_id = ?', patientId, clinic.id);
+    for (const table of ['documents', 'prescriptions', 'consent_forms', 'lab_orders', 'tooth_treatments', 'tooth_extra', 'tooth_conditions', 'patient_events'])
+      db.run(`DELETE FROM ${table} WHERE patient_id = ? AND clinic_id = ?`, patientId, clinic.id);
     db.run("UPDATE messages SET body = '[erased]' WHERE patient_id = ? AND clinic_id = ?", patientId, clinic.id);
     db.run("UPDATE tasks SET resolved_at = COALESCE(resolved_at, ?), outcome = 'erased', note = NULL WHERE patient_id = ? AND clinic_id = ?", nowIso(), patientId, clinic.id);
-    db.run("UPDATE appointments SET status = 'cancelled', reason = NULL WHERE patient_id = ? AND clinic_id = ? AND status = 'booked'", patientId, clinic.id);
+    db.run("UPDATE appointments SET status = CASE status WHEN 'booked' THEN 'cancelled' ELSE status END, reason = NULL, no_show_reason = NULL WHERE patient_id = ? AND clinic_id = ?", patientId, clinic.id);
+    db.run('UPDATE invoices SET note = NULL WHERE patient_id = ? AND clinic_id = ?', patientId, clinic.id);
     db.run("UPDATE patients SET name = 'Erased patient', phone = ?, dob = NULL, notes = NULL, opt_in = 0, household_id = NULL, deleted_at = ? WHERE id = ?",
       `erased:${patientId}`, nowIso(), patientId);
-    audit({ clinicId: clinic.id, ...by.actor, action: 'patient.erase', entity: 'patient', entityId: patientId });
+    audit({ clinicId: clinic.id, ...by.actor, action: 'patient.erase', entity: 'patient', entityId: patientId, meta: reason ? { reason } : null });
   });
+  files.forEach(removeFile);
 }

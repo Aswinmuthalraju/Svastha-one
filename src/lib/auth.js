@@ -52,17 +52,6 @@ export function cookieOpts(maxAgeSec) {
   return { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/', maxAge: maxAgeSec * 1000 };
 }
 
-/* ---------- roles ---------- */
-export const ROLES = {
-  owner: ['*'],
-  dentist: ['patients', 'treatments', 'appointments', 'queue', 'records', 'calls', 'content', 'reports'],
-  front_desk: ['patients', 'appointments', 'queue', 'calls', 'treatments', 'messages']
-};
-export function can(role, perm) {
-  const p = ROLES[role] || [];
-  return p.includes('*') || p.includes(perm);
-}
-
 /* ---------- simple in-memory rate limiter ---------- */
 const hits = new Map();
 export function rateLimit(key, max, windowMs) {

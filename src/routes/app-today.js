@@ -1,0 +1,143 @@
+/** "Today" differs by role: each person sees what they act on. The lab goes to its queue. */
+import { html, raw } from '../lib/html.js';
+import * as db from '../db.js';
+import * as D from '../domain.js';
+import { guard } from '../middleware.js';
+import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, stat, TASK_LABEL, TASK_KIND, planAllows } from '../views/layout.js';
+import { hiddenAdvance, noShowForm } from '../views/components.js';
+import { localDate, showTime, showDateTime, addDays, nowIso } from '../lib/dates.js';
+import { finance } from '../services/billing.js';
+import { setupChecklist } from '../services/setup.js';
+import { Router, dayRange } from './util.js';
+
+export const router = Router();
+
+export const todaysAppointments = (clinicId) => {
+  const [from, to] = dayRange(localDate());
+  return db.all(
+    `SELECT a.*, p.name AS pname, p.phone, s.status AS sitting_status, s.seq, t.name AS tname, t.total_sittings, u.name AS dname,
+       (SELECT COUNT(*) FROM patient_events e WHERE e.patient_id = a.patient_id AND e.kind = 'no_show') AS no_shows
+     FROM appointments a JOIN patients p ON p.id = a.patient_id LEFT JOIN sittings s ON s.id = a.sitting_id LEFT JOIN treatments t ON t.id = s.treatment_id
+     LEFT JOIN users u ON u.id = a.dentist_id
+     WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.starts_at < ? AND a.status != 'cancelled' ORDER BY a.starts_at`, clinicId, from, to);
+};
+export const noShowBadge = (n) => (n ? chip(`${n} no-show${n > 1 ? 's' : ''}`, n > 1 ? 'alert' : 'warn') : '');
+
+function schedule(req, appts, { chairside = false } = {}) {
+  const t = req.t;
+  return html`<section class="section"><header><h2>${chairside ? 'Chairside' : t('Schedule')}</h2><a href="/app/queue">Open queue</a></header>
+    ${appts.length ? html`<div class="tablewrap"><table class="cards"><thead><tr><th>Time</th><th>Patient</th><th>${chairside ? 'Clinical context' : 'Reason'}</th><th>Status</th><th></th></tr></thead><tbody>
+      ${appts.map((a) => html`<tr><td class="mono num" data-th="Time">${showTime(a.starts_at)}</td>
+        <td data-th="Patient"><a class="name" href="/app/patients/${a.patient_id}">${a.pname}</a> ${noShowBadge(a.no_shows)}</td>
+        <td data-th="Reason">${chairside && a.tname ? html`<strong>${a.tname}</strong> · sitting ${a.seq} of ${a.total_sittings}` : a.reason || 'Visit'} ${!chairside && a.sitting_status && a.sitting_status !== 'done' ? statusChip(a.sitting_status, t) : ''}</td>
+        <td data-th="Status">${statusChip(a.status, t)}</td>
+        <td class="actions">${a.status === 'booked' ? html`${hiddenAdvance(a.id, 'arrived', t('Arrived'))} ${noShowForm(a.id, D.NO_SHOW_REASONS)}`
+          : a.status === 'arrived' ? hiddenAdvance(a.id, 'in_consult', t('Start consult')) : a.status === 'in_consult' ? hiddenAdvance(a.id, 'done', t('Finish'), 'primary') : ''}
+          ${chairside ? html`<a class="btn sm quiet" href="/app/patients/${a.patient_id}?tab=records">Record</a>` : ''}</td></tr>`)}
+    </tbody></table></div>` : empty('No appointments today', html`Book one from the <a href="/app/appointments?book=1">appointments page</a>.`)}
+  </section>`;
+}
+
+const callCards = (tasks) => html`<div class="list">${tasks.map((t) => html`<div class="call-card ${t.kind === 'postop_flag' ? 'urgent' : ''}"><div><div class="who"><a class="name" href="/app/patients/${t.patient_id}">${t.patient_name}</a> ${chip(TASK_LABEL[t.kind], TASK_KIND[t.kind])}</div><div class="why">${t.note}</div></div><a class="btn sm" href="tel:${t.patient_phone}">${icon('phone')} ${t.patient_phone}</a></div>`)}</div>`;
+
+/** Patient requests that need a person: deletion approvals everywhere; reschedules on Core (no Call today). */
+function requests(req, tasks) {
+  const { staff } = req;
+  const erasure = tasks.filter((t) => t.kind === 'erasure_request');
+  const moves = planAllows(staff.clinic, 'retention') ? [] : tasks.filter((t) => t.kind === 'reschedule');
+  const showErasure = erasure.length && (staff.role === 'owner' || staff.role === 'admin');
+  if (!showErasure && !moves.length) return '';
+  return html`<section class="section"><header><h2>Patient requests</h2></header><div class="list">
+    ${showErasure ? erasure.map((t) => html`<div class="call-card"><div><div class="who"><a class="name" href="/app/patients/${t.patient_id}">${t.patient_name}</a> ${chip('Data deletion request', 'warn')}</div>
+      <div class="why">${t.approved_at ? 'Approved by the owner. The admin can now erase the patient from the record page.' : 'Asked for their data to be deleted. The owner approves, then the admin erases.'}</div></div>
+      ${!t.approved_at && staff.role === 'owner' ? html`<form method="post" action="/app/erasure/${t.id}/approve" data-confirm="Approve deleting this patient's data?"><button class="btn sm" type="submit">Approve deletion</button></form>` : ''}</div>`) : ''}
+    ${moves.map((t) => html`<div class="call-card"><div><div class="who"><a class="name" href="/app/patients/${t.patient_id}">${t.patient_name}</a> ${chip(TASK_LABEL[t.kind], TASK_KIND[t.kind])}</div><div class="why">${t.note}</div></div>
+      <div class="row"><a class="btn sm" href="tel:${t.patient_phone}">${icon('phone')} Call</a><form method="post" action="/app/calls/${t.id}/resolve"><input type="hidden" name="outcome" value="reached"><button class="btn sm quiet" type="submit">Done</button></form></div></div>`)}
+  </div></section>`;
+}
+
+const needingDates = (clinicId) => db.all(
+  `SELECT t.id, t.name, t.patient_id, p.name AS pname FROM treatments t JOIN patients p ON p.id = t.patient_id
+   WHERE t.clinic_id = ? AND t.status = 'active' AND p.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM sittings s WHERE s.treatment_id = t.id AND s.status IN ('scheduled','confirmed','no_reply','reschedule_requested')) ORDER BY t.created_at`, clinicId);
+
+function ownerView(req, ctx) {
+  const { clinic } = req.staff; const t = req.t;
+  const { appts, tasks, health } = ctx;
+  const retention = planAllows(clinic, 'retention');
+  const rep = D.report(clinic.id, `${localDate().slice(0, 7)}-01T00:00:00Z`);
+  const money = finance(clinic.id);
+  const noShows = appts.filter((a) => a.status === 'no_show').length;
+  return html`<h2 class="label" style="margin-bottom:10px">${t('Overview')}</h2><div class="stats">
+      ${retention ? stat(t('Recovered this month'), rupees(rep.revenue), `${rep.sittingsRecovered} sitting${rep.sittingsRecovered === 1 ? '' : 's'}, ${rep.recallsConverted} recall${rep.recallsConverted === 1 ? '' : 's'}`, 'good', '/app/reports') : ''}
+      ${stat('Received this month', rupees(money.income), `${rupees(money.profit)} after expenses`, '', '/app/finance')}
+      ${retention ? stat(t('Call today'), tasks.length, `${tasks.filter((x) => x.kind === 'postop_flag').length} post-op flags`, tasks.length ? 'hot' : '', '/app/calls') : ''}
+      ${stat(t('No-shows today'), noShows, `${appts.length} appointments today`, noShows ? 'hot' : '', '/app/reports')}
+      ${stat('To collect', rupees(money.outstanding), 'Open bills', '', '/app/billing?status=open')}
+    </div>
+    ${retention ? html`<div class="callout ${health.ok ? 'ok' : ''}" style="margin-top:16px"><strong>Data health.</strong> ${health.ok ? `Every active treatment (${health.activeTreatments}) has an upcoming sitting.` : html`${health.unscheduled} of ${health.activeTreatments} active treatments have no upcoming sitting, so reminders cannot run for them. <a href="/app/treatments?filter=unscheduled">Review them</a>.`}</div>`
+      : html`<div class="callout info" style="margin-top:16px">Retain adds sitting follow-ups, recalls, a Call today list and a recovered revenue report. <a href="/app/settings?tab=plan">See the plan</a>.</div>`}`;
+}
+
+function dentistView(req, ctx) {
+  const { clinic, user } = req.staff;
+  const { appts, tasks } = ctx;
+  const flags = tasks.filter((x) => x.kind === 'postop_flag');
+  const undated = needingDates(clinic.id);
+  const results = db.all(`SELECT o.id, o.order_code, o.test_type, o.completed_at, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id
+    WHERE o.clinic_id = ? AND o.dentist_id = ? AND o.status = 'completed' AND o.completed_at > ? ORDER BY o.completed_at DESC LIMIT 6`, clinic.id, user.id, addDays(nowIso(), -3));
+  const rejected = db.all(`SELECT o.id, o.order_code, o.reject_reason, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id WHERE o.clinic_id = ? AND o.dentist_id = ? AND o.status = 'rejected'`, clinic.id, user.id);
+  return html`${flags.length ? html`<section style="margin-bottom:8px"><header class="label" style="margin-bottom:8px">Post-op flags: reported pain or swelling</header>${callCards(flags)}</section>` : ''}
+    ${schedule(req, appts, { chairside: true })}
+    <div class="two-col" style="margin-top:28px">
+      <section><header class="label" style="margin-bottom:8px">Treatments needing a date</header>
+        ${undated.length ? html`<p class="small muted" style="margin-bottom:8px">${undated.length} active treatment${undated.length > 1 ? 's have' : ' has'} no next sitting scheduled.</p><ul class="list">${undated.slice(0, 6).map((x) => html`<li><span><a href="/app/patients/${x.patient_id}?tab=treatments">${x.pname}</a><br><span class="small muted">${x.name}</span></span><a class="btn sm" href="/app/patients/${x.patient_id}?tab=treatments">Set date</a></li>`)}</ul>` : empty('All dated', 'Every active treatment has a next sitting.')}</section>
+      <section><header class="label" style="margin-bottom:8px">Lab results and re-collections</header>
+        ${results.length || rejected.length ? html`<ul class="list">${rejected.map((o) => html`<li><span><a href="/app/lab/${o.id}">${o.order_code}</a> ${o.pname}<br><span class="small muted">${o.reject_reason}</span></span>${chip('Re-collect needed', 'alert')}</li>`)}${results.map((o) => html`<li><span><a href="/app/lab/${o.id}">${o.order_code}</a> ${o.pname}<br><span class="small muted">${o.test_type} · ${showDateTime(o.completed_at)}</span></span>${chip('Ready', 'ok')}</li>`)}</ul>` : empty('Nothing new', 'Completed lab work from the last 3 days appears here.')}</section>
+    </div>`;
+}
+
+function deskView(req, ctx) {
+  const { clinic } = req.staff; const t = req.t;
+  const { appts, tasks } = ctx;
+  const retention = planAllows(clinic, 'retention');
+  const count = (s) => appts.filter((a) => a.status === s).length;
+  const noConsent = db.get('SELECT COUNT(*) AS n FROM patients WHERE clinic_id = ? AND deleted_at IS NULL AND opt_in = 0', clinic.id).n;
+  const fresh = db.get('SELECT COUNT(*) AS n FROM patients WHERE clinic_id = ? AND deleted_at IS NULL AND created_at > ?', clinic.id, addDays(nowIso(), -7)).n;
+  const toPrint = db.all(`SELECT o.id, o.order_code, o.test_type, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id WHERE o.clinic_id = ? AND o.status = 'completed' AND o.delivery = 'print'`, clinic.id);
+  const toSign = db.all(`SELECT f.id, f.title, f.patient_id, p.name AS pname FROM consent_forms f JOIN patients p ON p.id = f.patient_id WHERE f.clinic_id = ? AND f.status = 'pending' AND p.deleted_at IS NULL ORDER BY f.created_at`, clinic.id);
+  return html`<div class="stats">
+      ${stat(t('Expected'), count('booked'), `${appts.length} booked today`)}
+      ${stat(t('Waiting now'), count('arrived'), count('arrived') ? 'In the waiting room' : 'Nobody waiting', count('arrived') ? 'hot' : '', '/app/queue')}
+      ${stat(t('In consult'), count('in_consult'), `${count('done')} done`)}
+      ${retention ? stat(t('Call today'), tasks.length, 'Your list for today', tasks.length ? 'hot' : '', '/app/calls') : ''}
+      ${stat(t('No WhatsApp consent'), noConsent, 'Ask when they arrive', '', '/app/patients?filter=noconsent')}
+      ${stat(t('New patients this week'), fresh, 'Last 7 days')}
+    </div>
+    ${toPrint.length || toSign.length ? html`<div class="two-col" style="margin-top:24px">
+      <section><header class="label" style="margin-bottom:8px">Lab reports ready to print or hand over</header>${toPrint.length ? html`<ul class="list">${toPrint.map((o) => html`<li><span>${o.pname}<br><span class="small muted">${o.order_code} · ${o.test_type}</span></span><a class="btn sm" href="/app/lab/${o.id}">Open</a></li>`)}</ul>` : empty('Nothing to print', '')}</section>
+      <section><header class="label" style="margin-bottom:8px">Consent forms awaiting signature</header>${toSign.length ? html`<ul class="list">${toSign.slice(0, 8).map((f) => html`<li><span>${f.pname}<br><span class="small muted">${f.title}</span></span><a class="btn sm" href="/app/consent/${f.id}">Open</a></li>`)}</ul>` : empty('Nothing waiting', '')}</section></div>` : ''}
+    ${schedule(req, appts)}
+    ${retention && tasks.length ? html`<section class="section"><header><h2>${t('Call today')}</h2><a href="/app/calls">See all ${tasks.length}</a></header>${callCards(tasks.slice(0, 5))}</section>` : ''}`;
+}
+
+router.get('/', (req, res, next) => (req.staff.role === 'lab' ? res.redirect('/app/lab') : next()), guard('appointments'), (req, res) => {
+  const { clinic, role, membership } = req.staff; const t = req.t;
+  const ctx = { appts: todaysAppointments(clinic.id), tasks: D.openTasks(clinic.id), health: D.dataHealth(clinic.id) };
+  const calls = planAllows(clinic, 'retention') ? ctx.tasks : [];
+  const dual = role === 'owner' && !!membership.is_dentist;
+  const chair = dual && req.query.view === 'chair';
+  const checklist = setupChecklist(clinic);
+  const setupBox = checklist.some((s) => !s.done) && !clinic.setup_done_at ? html`<section class="panel" style="margin-top:20px"><h2>Finish setting up</h2><p class="small muted">${checklist.filter((s) => s.done).length} of ${checklist.length} done</p><ul class="checklist">${checklist.filter((s) => !s.done).map((s) => html`<li class="no"><span class="mark">·</span><span>${role !== 'admin' && s.adminOnly ? html`${s.label} <span class="small muted">(your admin does this)</span>` : html`<a href="${s.href}">${s.label}</a>`}</span></li>`)}</ul></section>` : '';
+  let view;
+  if (role === 'dentist' || chair) view = dentistView(req, { ...ctx, tasks: calls });
+  else if (role === 'front_desk') view = deskView(req, { ...ctx, tasks: calls });
+  else if (role === 'admin') view = html`${setupBox || html`<div class="callout ok">Setup is complete.</div>`}<div class="row" style="margin-top:16px"><a class="btn" href="/app/setup">Setup checklist</a><a class="btn" href="/app/team">Team and credentials</a><a class="btn" href="/app/setup/deletions">Deletion log</a></div>${schedule(req, ctx.appts)}`;
+  else view = html`${ownerView(req, { ...ctx, tasks: calls })}${setupBox}${schedule(req, ctx.appts)}`;
+  const switcher = dual ? html`<nav class="tabs" aria-label="Workspace"><a href="/app" ${chair ? '' : raw('aria-current="page"')}>Business view</a><a href="/app?view=chair" ${chair ? raw('aria-current="page"') : ''}>Chairside view</a></nav>` : '';
+  res.send(staffPage(req, {
+    title: t('Today'),
+    body: html`${pageHead(t('Today'), new Intl.DateTimeFormat(req.lang === 'ta' ? 'ta-IN' : 'en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'full' }).format(new Date()),
+      html`<a class="btn primary" href="/app/appointments?book=1#book">${icon('plus')} ${t('New appointment')}</a><a class="btn" href="/app/patients">${icon('users')} ${t('Find patient')}</a>`)}
+      ${switcher}${view}${requests(req, ctx.tasks)}`
+  }));
+});

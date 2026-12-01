@@ -1,6 +1,8 @@
 import * as db from './db.js';
 import { config } from './config.js';
-import { readSession, STAFF_COOKIE, PATIENT_COOKIE, can } from './lib/auth.js';
+import { readSession, STAFF_COOKIE, PATIENT_COOKIE } from './lib/auth.js';
+import { capsFor, deniedMessage, planAllows, FEATURES } from './lib/roles.js';
+import { translator, resolveLang } from './lib/i18n.js';
 import { UserError } from './domain.js';
 import { html } from './lib/html.js';
 import { authPage } from './views/layout.js';
@@ -45,7 +47,7 @@ export function flash(req, res, next) {
     try { req.flash = JSON.parse(raw); } catch { /* ignore */ }
     res.clearCookie('sv_flash', { path: '/' });
   }
-  res.flash = (msg, type = 'ok') => res.cookie('sv_flash', JSON.stringify({ msg, type }), { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 20_000 });
+  res.flash = (msg, type = 'ok') => res.cookie('sv_flash', JSON.stringify({ msg, type }), { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/', maxAge: 20_000 });
   next();
 }
 
@@ -53,13 +55,15 @@ export function flash(req, res, next) {
 export function loadStaff(req, res, next) {
   const s = readSession(req.cookies[STAFF_COOKIE], 'staff');
   if (!s) return next();
-  const user = db.get('SELECT id, email, name FROM users WHERE id = ?', s.user_id);
+  const user = db.get('SELECT id, email, name, phone, ui_lang, prefs_json, must_change_password FROM users WHERE id = ?', s.user_id);
   if (!user) return next();
   const memberships = db.all(
     `SELECT m.*, c.name AS clinic_name FROM memberships m JOIN clinics c ON c.id = m.clinic_id WHERE m.user_id = ? AND m.active = 1 ORDER BY c.name`, user.id);
   if (!memberships.length) return next();
   const current = memberships.find((m) => m.clinic_id === s.clinic_id) || memberships[0];
-  req.staff = { user, memberships, role: current.role, membership: current, clinic: db.get('SELECT * FROM clinics WHERE id = ?', current.clinic_id), session: s };
+  let prefs = {}; try { prefs = JSON.parse(user.prefs_json || '{}'); } catch { /* defaults */ }
+  const caps = capsFor(current);
+  req.staff = { user, prefs, memberships, role: current.role, membership: current, caps, can: (c) => caps.has(c), clinic: db.get('SELECT * FROM clinics WHERE id = ?', current.clinic_id), session: s };
   next();
 }
 export function requireStaff(req, res, next) {
@@ -67,15 +71,20 @@ export function requireStaff(req, res, next) {
   if (req.method === 'GET') return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
   return res.status(401).send('Please sign in again.');
 }
-/** Route guard: the signed-in role must hold this permission. */
-export const guard = (perm, plan) => (req, res, next) => {
-  if (!can(req.staff.role, perm)) return next(new UserError('Your role cannot open this page.', 403));
-  if (plan) {
-    const rank = { starter: 1, growth: 2, multi: 3 };
-    if (rank[req.staff.clinic.plan] < rank[plan]) return next(new UserError(`This feature is part of the ${plan === 'growth' ? 'Growth' : 'Multi-Location'} plan.`, 402));
-  }
+/** Route guard: the signed-in person must hold this capability, and the clinic must have the feature. */
+export const guard = (cap, feature) => (req, res, next) => {
+  const { staff } = req;
+  if (cap && !staff.can(cap)) return next(new UserError(deniedMessage(cap, staff.clinic.name), 403));
+  if (feature && !planAllows(staff.clinic, feature)) return next(new UserError(FEATURES[feature].label, 402));
   next();
 };
+
+/** Sets req.lang and req.t for the screen language. */
+export function language(req, _res, next) {
+  req.lang = resolveLang(req);
+  req.t = translator(req.lang);
+  next();
+}
 
 /* ---------- patient auth ---------- */
 export function loadPatient(req, res, next) {
@@ -111,12 +120,14 @@ export function notFound(req, res) {
 export function errorHandler(err, req, res, _next) {
   const status = err.status || 500;
   if (status >= 500) console.error('[error]', req.method, req.originalUrl, err);
-  const msg = err.expose ? err.message : 'Something went wrong on our side. Please try again.';
+  const msg = err.expose ? err.message : status === 413 ? 'That upload is too large.' : 'Something went wrong on our side. Please try again.';
+  if (req.get('x-requested-with') === 'upload') return res.status(status).type('text').send(msg);
   if (req.method !== 'GET' && status < 500 && status !== 403 && status !== 402) {
     res.flash?.(msg, 'error');
-    const selfGet = /^\/(login|signup|p\/login|c\/[^/]+\/book)$/.test(req.path);
-    const fallback = selfGet ? req.originalUrl : req.path.startsWith('/p') ? '/p' : req.staff ? '/app' : '/login';
+    const selfGet = /^\/(login|onboarding|p\/login|c\/[^/]+\/book)$/.test(req.path) || /^\/p\/consent\//.test(req.originalUrl);
+    const fallback = selfGet ? req.originalUrl : req.originalUrl.startsWith('/p') ? '/p' : req.staff ? '/app' : '/login';
     return res.redirect(sameSiteBack(req) || fallback);
   }
-  res.status(status).send(authPage({ title: 'Problem', body: html`<div class="panel stack"><h1>${status === 403 || status === 402 ? 'Not available' : 'Something went wrong'}</h1><p class="muted">${msg}</p><p><a href="/" data-back>Go back</a></p></div>` }));
+  const heading = status === 403 || status === 402 ? 'Not available' : status === 404 ? 'Not found' : 'Something went wrong';
+  res.status(status).send(authPage({ title: 'Problem', body: html`<div class="panel stack"><h1>${heading}</h1><p class="muted">${msg}</p><p><a href="${req.staff ? '/app' : '/'}" data-back>Go back</a></p></div>` }));
 }
