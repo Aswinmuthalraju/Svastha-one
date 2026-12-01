@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { config } from '../config.js';
-import { authPage, clinicLogo, langToggle, ACCENTS } from '../views/layout.js';
+import { authPage, greetingPage, clinicLogo, langToggle, ACCENTS } from '../views/layout.js';
 import { createSession, cookieOpts, rateLimit, safeEqual, STAFF_COOKIE } from '../lib/auth.js';
 import { createUser, createClinic, addMembership, DEFAULT_HOURS } from '../bootstrap.js';
 import { ROLE_HELP, homeFor } from '../lib/roles.js';
@@ -29,29 +29,131 @@ const greetingClinic = (req) => {
   return two.length === 1 ? two[0] : null;
 };
 const hello = () => { const h = new Date(Date.now() + 330 * 60e3).getUTCHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const todayLabel = () => new Date(Date.now() + 330 * 60e3).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const monogram = (name) => String(name || 'Svastha').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+const readLastUser = (req) => { try { return req.cookies.sv_last_user ? JSON.parse(req.cookies.sv_last_user) : null; } catch { return null; } };
 
 router.get('/', (req, res) => {
   if (req.staff) return res.redirect(homeFor(req.staff.role));
-  if (req.patientSession) return res.redirect('/p');
   const t = req.t;
-  if (isFresh()) {
-    return res.send(authPage({
-      title: 'Welcome to Svastha One', lang: req.lang, wide: true,
-      body: html`<div class="greet"><h1>Welcome to Svastha One</h1><p class="lede">Let's configure your clinic.</p>
-        <ol class="steps-preview"><li>Clinic</li><li>Plan</li><li>Owner</li><li>Staff and permissions</li><li>Hours</li></ol>
-        <a class="btn primary big" href="/onboarding" autofocus>Start Clinic Setup</a>
-        <p class="small"><a href="/login">Already set up? Sign in</a></p>${langToggle(req.lang, '/')}</div>`
-    }));
+  const fresh = isFresh();
+  const c = fresh ? null : greetingClinic(req);
+  const rawLast = fresh ? null : readLastUser(req);
+  const last = rawLast && (!c || rawLast.clinicId === c.id) ? rawLast : null;
+  const greetTitle = fresh
+    ? 'Welcome to Svastha One'
+    : last
+      ? `${t(hello())}, ${last.name}`
+      : `${t(hello())}, ${c ? c.name : 'Svastha One'}`;
+
+  let hoursText = 'By appointment';
+  let hasLab = false;
+  if (c) {
+    const day = new Date(Date.now() + 330 * 60e3).getUTCDay();
+    const h = D.clinicHours(c)[day];
+    hoursText = h ? `${h[0]} – ${h[1]}` : 'Closed today';
+    hasLab = !!db.get("SELECT 1 FROM memberships WHERE clinic_id = ? AND role = 'lab' AND active = 1 LIMIT 1", c.id);
   }
-  const c = greetingClinic(req);
-  res.send(authPage({
-    title: c ? c.name : 'Svastha One', lang: req.lang, clinic: c, wide: true,
-    body: html`<div class="greet">${c ? clinicLogo(c, 'logo big') : ''}
-      <p class="label">${t(hello())}</p><h1>${c ? c.name : 'Svastha One'}</h1>${c?.tagline ? html`<p class="muted">${c.tagline}</p>` : ''}
-      <p class="status-line"><span class="pip-ok" aria-hidden="true"></span>${t('Clinic workspace ready')}</p>
-      <p class="muted">${t('Sign in to your account to open your workspace.')}</p>
-      <a class="btn primary big" href="/login" autofocus>${t('Sign in to Clinic')}</a>
-      <p class="small"><a href="/p/login">${t('Patient sign in')}</a></p>${langToggle(req.lang, '/')}</div>`
+
+  const topbar = html`<header class="greet-topbar">
+    <div class="greet-brand-wrap">
+      <a class="brand" href="/">Svastha One</a>
+      ${c?.city ? html`<span class="greet-city">${c.city}</span>` : fresh ? html`<span class="greet-city">First-time setup</span>` : ''}
+    </div>
+    <div class="greet-top-actions">
+      ${langToggle(req.lang, '/')}
+    </div>
+  </header>`;
+
+  const leftHero = fresh
+    ? html`<div class="greet-hero">
+        <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>Ready for setup</span>
+        <h1>Welcome to Svastha One</h1>
+        <p class="lede">Set up your clinic workspace in five guided steps — branding, plan, owner, staff permissions, and hours.</p>
+        <div class="greet-actions">
+          <a class="btn primary big" href="/onboarding" autofocus>Start Clinic Setup →</a>
+          <a class="btn quiet big" href="/login">Already set up? Sign in</a>
+        </div>
+      </div>`
+    : html`<div class="greet-hero">
+        <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>${t('Clinic workspace ready')} · ${todayLabel()}</span>
+        <div class="greet-identity">
+          ${c?.logo_path ? clinicLogo(c, 'greet-logo') : html`<div class="greet-monogram" aria-hidden="true">${monogram(c?.name || 'Svastha One')}</div>`}
+          <div>
+            <p class="greet-hello">${t(hello())}${last ? ` · ${c ? c.name : 'Svastha One'}` : ''}</p>
+            <h1>${last ? last.name : (c ? c.name : 'Svastha One')}</h1>
+          </div>
+        </div>
+        ${last
+          ? html`<p class="lede">Pick up where you left off in <strong>${c ? c.name : 'your clinic'}</strong>.</p>`
+          : c?.tagline
+            ? html`<p class="lede">${c.tagline}</p>`
+            : html`<p class="lede">${t('Sign in to your account to open your workspace.')}</p>`}
+        <div class="greet-actions">
+          ${last
+            ? html`<a class="btn primary big" href="/login?email=${encodeURIComponent(last.email)}" autofocus>Continue as ${last.name} →</a>
+                <a class="btn quiet big" href="/login?switch=1">Sign in as someone else</a>
+                <form method="post" action="/forget-user" class="inline-form"><button class="btn sm quiet" type="submit">Not you?</button></form>`
+            : html`<a class="btn primary big" href="/login" autofocus>${t('Sign in to Clinic')} →</a>`}
+        </div>
+      </div>`;
+
+  const rightCard = fresh
+    ? html`<aside class="greet-card" aria-label="Setup overview">
+        <div class="greet-card-head">
+          <span class="label">5-Step Clinic Setup</span>
+          <span class="small muted">Guided onboarding</span>
+        </div>
+        <ol class="greet-setup-list">
+          <li><strong>Clinic identity &amp; branding</strong><span>Name, city, logo and accent colour</span></li>
+          <li><strong>Plan &amp; add-ons</strong><span>Core or Retain, Discover, Studio</span></li>
+          <li><strong>Admin &amp; owner accounts</strong><span>Separate admin + dentist-owner option</span></li>
+          <li><strong>Staff &amp; permissions</strong><span>Dentists, receptionists and lab</span></li>
+          <li><strong>Hours &amp; reminders</strong><span>Slots, follow-ups and go-live</span></li>
+        </ol>
+      </aside>`
+    : c
+      ? html`<aside class="greet-card" aria-label="Clinic information">
+          <div class="greet-card-head">
+            <span class="label">${c.name}</span>
+            <span class="small muted">${todayLabel()}</span>
+          </div>
+          <dl class="greet-info-list">
+            <div><dt>Location</dt><dd>${c.city || 'Clinic workspace'}</dd></div>
+            <div><dt>Today's hours</dt><dd>${hoursText}</dd></div>
+            <div><dt>In-house lab</dt><dd>${hasLab ? 'Active' : 'Not configured'}</dd></div>
+          </dl>
+          <div class="greet-card-foot">
+            <span class="small muted">Clinic staff workspace</span>
+            <a class="btn sm" href="/login">${t('Sign in')} →</a>
+          </div>
+        </aside>`
+      : html`<aside class="greet-card" aria-label="Workspace access">
+          <div class="greet-card-head">
+            <span class="label">Clinic Workspace</span>
+            <span class="small muted">${todayLabel()}</span>
+          </div>
+          <p class="muted">Sign in with your clinic email and password to open your clinic's workspace.</p>
+          <div class="greet-card-foot">
+            <span class="small muted">Authorized clinic staff only</span>
+            <a class="btn sm" href="/login">${t('Sign in')} →</a>
+          </div>
+        </aside>`;
+
+  const foot = html`<footer class="greet-foot">
+    <span>Svastha One · Clinic Operations</span>
+    <span class="greet-foot-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/login">Staff sign in</a></span>
+  </footer>`;
+
+  res.send(greetingPage({
+    title: c ? c.name : 'Welcome to Svastha One',
+    lang: req.lang,
+    clinic: c,
+    body: html`<div class="greet-shell" data-entry-greet data-greet-title="${greetTitle}" data-greet-clinic="${c ? c.name : 'Svastha One'}" data-greet-fresh="${fresh ? '1' : '0'}">
+      ${topbar}
+      <main id="main" class="greet-main">${leftHero}${rightCard}</main>
+      ${foot}
+    </div>`
   }));
 });
 
