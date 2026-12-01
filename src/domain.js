@@ -26,7 +26,7 @@ export const getClinicBySlug = (slug) => db.get('SELECT * FROM clinics WHERE slu
 export const getPatient = (clinicId, patientId) =>
   db.get('SELECT * FROM patients WHERE id = ? AND clinic_id = ? AND deleted_at IS NULL', patientId, clinicId);
 export const bookingLink = (clinic) => `${config.baseUrl}/c/${clinic.slug}/book`;
-export const patientAppLink = () => `${config.baseUrl}/p`;
+export const patientAppLink = () => `${config.patientPortalUrl}/p`;
 export const clinicHours = (clinic) => { try { return JSON.parse(clinic.hours_json || '{}'); } catch { return {}; } };
 /** Everyone who treats patients: dentists, and owners who are also dentists. */
 export const dentists = (clinicId) => db.all(

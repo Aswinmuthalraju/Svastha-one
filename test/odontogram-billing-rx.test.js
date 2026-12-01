@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, D, makeClinic } from './helpers.js';
 import { createApp } from '../src/app.js';
+import { createPatientApp } from '../patient-portal/app.js';
 import { createUser, addMembership } from '../src/bootstrap.js';
 import { resetRateLimits } from '../src/lib/auth.js';
 
@@ -23,21 +24,23 @@ const Teeth = await import('../src/services/teeth.js');
 const Billing = await import('../src/services/billing.js');
 const Rx = await import('../src/services/prescriptions.js');
 
-let server, base;
+let server, base, ptServer, ptBase;
 before(async () => {
   const app = createApp();
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((r) => { ptServer = createPatientApp().listen(0, r); });
+  ptBase = `http://127.0.0.1:${ptServer.address().port}`;
 });
-after(() => server.close());
+after(() => { server.close(); ptServer.close(); });
 
-function browser() {
+function browser(origin = base) {
   const jar = new Map();
   const send = async (method, path, { form } = {}) => {
     const h = { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') };
     let body;
     if (form) { body = new URLSearchParams(form).toString(); h['content-type'] = 'application/x-www-form-urlencoded'; }
-    const res = await fetch(base + path, { method, headers: h, body, redirect: 'manual' });
+    const res = await fetch(origin + path, { method, headers: h, body, redirect: 'manual' });
     for (const c of res.headers.getSetCookie()) {
       const [kv] = c.split(';'); const i = kv.indexOf('=');
       const k = kv.slice(0, i), v = kv.slice(i + 1);
@@ -158,7 +161,7 @@ test('structured prescriptions, role guards, and patient portal 3D teeth + Rx PD
   assert.equal((await desk.get('/app/billing/fees')).status, 403);
 
   // Patient logs in via OTP and views /p/teeth and /p/prescriptions/:id/pdf
-  const pat = browser();
+  const pat = browser(ptBase);
   const loginRes = await pat.post('/p/login', { phone: '9840055502' });
   assert.equal(loginRes.status, 302);
   const otpMatch = (await pat.get('/p/verify?phone=%2B919840055502')).text.match(/your code is (\d{6})/);

@@ -6,6 +6,8 @@ export const config = {
   isProd: env.NODE_ENV === 'production',
   port: Number(env.PORT || 3000),
   baseUrl: env.BASE_URL || `http://localhost:${env.PORT || 3000}`,
+  patientPort: Number(env.PATIENT_PORTAL_PORT || 3001),
+  patientPortalUrl: env.PATIENT_PORTAL_URL || `http://localhost:${env.PATIENT_PORTAL_PORT || 3001}`,
   sessionSecret: env.SESSION_SECRET || 'dev-only-secret-change-me',
   dbPath: path.resolve(env.DATABASE_PATH || './data/svastha.db'),
   filesDir: path.resolve(env.FILES_DIR || './data/files'),

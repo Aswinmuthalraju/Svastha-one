@@ -5,7 +5,6 @@ import { config } from './config.js';
 import * as mw from './middleware.js';
 import { router as publicRouter } from './routes/public.js';
 import { router as authRouter } from './routes/auth.js';
-import { router as patientRouter } from './routes/patient.js';
 import { router as daily } from './routes/app-daily.js';
 import { router as patients } from './routes/app-patients.js';
 import { router as manage } from './routes/app-admin.js';
@@ -30,7 +29,6 @@ export function createApp() {
     setHeaders(res, file) {
       if (file.endsWith('.woff2')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
       if (file.endsWith('.webmanifest')) res.type('application/manifest+json');
-      if (file.endsWith('sw.js')) res.set({ 'Service-Worker-Allowed': '/p', 'Cache-Control': 'no-cache' });
     }
   }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
@@ -39,11 +37,9 @@ export function createApp() {
   app.use(mw.flash);
   app.use(mw.sameOrigin);
   app.use(mw.loadStaff);
-  app.use(mw.loadPatient);
   app.use(mw.language);
 
   app.use('/', entry);
-  app.use('/p', patientRouter);
   app.use('/', authRouter);
   app.use('/', publicRouter);
   app.use('/app', mw.requireStaff, today, daily, patients, clinical, lab, billing, manage, settings, setup);

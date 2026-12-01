@@ -10,6 +10,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "patient": "node --env-file-if-exists=.env patient-portal/server.js",
+    "patient:dev": "node --watch --env-file-if-exists=.env patient-portal/server.js",
     "worker": "node --env-file-if-exists=.env src/worker.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
     "reset": "node --env-file-if-exists=.env scripts/seed.js --reset",

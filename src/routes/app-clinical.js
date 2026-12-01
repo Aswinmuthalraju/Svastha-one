@@ -167,7 +167,7 @@ router.post('/patients/:id/prescriptions', guard('clinical'), async (req, res) =
     diagnosis: req.body.diagnosis, advice: req.body.advice, items, shared: req.body.shared === '1'
   }, req.staff.user.id, by(req));
   if (req.body.notify === '1' && p.opt_in && rx.shared) {
-    await sendTemplate({ clinic: req.staff.clinic, patient: p, template: 'booking_link', vars: { link: `${config.baseUrl}/p/records` }, ref: { type: 'prescription', id: rx.id } });
+    await sendTemplate({ clinic: req.staff.clinic, patient: p, template: 'booking_link', vars: { link: `${config.patientPortalUrl}/p/records` }, ref: { type: 'prescription', id: rx.id } });
   }
   res.flash(`Prescription ${rx.prescription_number} issued.`);
   res.redirect(`/app/patients/${p.id}?tab=records`);
@@ -369,7 +369,7 @@ async function formPage(req, res, f, link = null) {
 router.get('/consent/:id', guard('consent_view'), async (req, res) => { const f = loadForm(req); audit({ clinicId: req.staff.clinic.id, ...actor(req), action: 'consent_form.view', entity: 'consent', entityId: f.id }); await formPage(req, res, f); });
 router.post('/consent/:id/link', guard('consent_handle'), async (req, res) => {
   const f = loadForm(req);
-  const url = `${config.baseUrl}/p/consent/${Consent.issueLink(req.staff.clinic, f.id, by(req))}`;
+  const url = `${config.patientPortalUrl}/p/consent/${Consent.issueLink(req.staff.clinic, f.id, by(req))}`;
   if (req.body.send === '1') {
     const patient = D.getPatient(req.staff.clinic.id, f.patient_id);
     const r = await sendTemplate({ clinic: req.staff.clinic, patient, template: 'consent_link', vars: { what: f.title, link: url }, ref: { type: 'consent', id: f.id } });
