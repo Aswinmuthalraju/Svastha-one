@@ -14,7 +14,7 @@ import { LANGS } from '../lib/templates.js';
 
 export const router = Router();
 
-const nav = html`<header class="pub-head"><a class="brand" href="/">Svastha One</a><nav aria-label="Site"><a href="/login">Staff sign in</a><a href="/p/login">Patient sign in</a></nav></header>`;
+const nav = html`<header class="pub-head"><a class="brand" href="/">Svastha One</a><nav aria-label="Site"><a href="/login">Staff sign in</a></nav></header>`;
 
 /* ---------- legal pages ---------- */
 const legalPage = (title, body) => publicPage({ title: `${title} · Svastha One`, nav, body: html`<article class="prose"><h1 style="font-size:34px">${title}</h1><div class="callout" style="margin-top:14px">Working draft. This text has not been reviewed by a lawyer and must be before launch.</div>${body}</article>` });
