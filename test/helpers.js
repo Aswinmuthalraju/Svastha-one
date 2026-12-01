@@ -1,17 +1,22 @@
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_PATH = ':memory:';
 process.env.SESSION_SECRET = 'test-secret';
+process.env.UI_TAMIL = 'preview';
+process.env.FILES_DIR = (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'svastha-test-'));
 
-import * as db from '../src/db.js';
-import { createClinic, createUser } from '../src/bootstrap.js';
-import * as D from '../src/domain.js';
+// Loaded after the environment is set, because config is read at import time.
+const db = await import('../src/db.js');
+const { createClinic, createUser } = await import('../src/bootstrap.js');
+const D = await import('../src/domain.js');
 
 db.open(':memory:');
 
 let n = 0;
-export function makeClinic(name = `Test Clinic ${++n}`) {
+export function makeClinic(name, plan = 'retain') {
+  name ||= `Test Clinic ${n + 1}`;
+  n++;
   const uid = createUser({ name: 'Dr Test', email: `owner${n}@test.in`, password: 'password123' });
-  const { clinicId } = createClinic({ name, city: 'Chennai', address: '1 Main Road', phone: '+919840000000', ownerUserId: uid });
+  const { clinicId } = createClinic({ name, city: 'Chennai', address: '1 Main Road', phone: '+919840000000', ownerUserId: uid, ownerIsDentist: true, plan });
   db.run("UPDATE memberships SET qualification = 'BDS', council_reg = 'TN-1234' WHERE user_id = ?", uid);
   return { clinic: D.getClinic(clinicId), uid };
 }

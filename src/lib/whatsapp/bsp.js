@@ -8,10 +8,10 @@ import { config } from '../../config.js';
  */
 export const bspProvider = {
   name: 'bsp',
-  async send({ to, body, template, lang }) {
+  async send({ to, body, template, lang, mediaUrl }) {
     const { sendUrl, apiKey } = config.whatsapp;
     if (!sendUrl || !apiKey) throw new Error('BSP_SEND_URL and BSP_API_KEY are not set');
-    const payload = { to: to.replace('+', ''), text: body, template, language: lang };
+    const payload = { to: to.replace('+', ''), text: body, template, language: lang, ...(mediaUrl ? { mediaUrl } : {}) };
     const res = await fetch(sendUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },

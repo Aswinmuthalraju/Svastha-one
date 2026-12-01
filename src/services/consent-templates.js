@@ -1,0 +1,55 @@
+/** DRAFT consent wording. A dentist must edit and approve it; a lawyer should review it. Tamil needs native review. */
+export const CONSENT_WORDS = {
+  en: { heading: 'Treatment consent', patient: 'Patient', patientId: 'Patient ID', dentist: 'Dentist', reg: 'Reg. No.', procedure: 'Procedure', date: 'Date', risks: 'Risks', benefits: 'Benefits', alternatives: 'Alternatives', declarationHead: 'Declaration',
+    declaration: 'The procedure, its risks, benefits and alternatives (including no treatment) have been explained to me in a language I understand. I have had the chance to ask questions. I agree to the treatment and know I can withdraw before it begins.',
+    understood: 'I have understood the risks, benefits and alternatives.', signPatient: 'Signature of patient or guardian', signName: 'Name and relationship (if guardian)', signDentist: 'Signature of dentist', viaPhone: 'signed on own phone', viaTablet: 'signed at the clinic', signerName: 'Name of the person signing', relation: 'Relationship to patient (parent or guardian)', draw: 'Sign in the box', clear: 'Clear', confirm: 'Confirm and sign', done: 'Signed. Thank you.' },
+  ta: { heading: 'சிகிச்சை ஒப்புதல்', patient: 'நோயாளி', patientId: 'நோயாளி எண்', dentist: 'பல் மருத்துவர்', reg: 'பதிவு எண்', procedure: 'சிகிச்சை', date: 'தேதி', risks: 'அபாயங்கள்', benefits: 'பயன்கள்', alternatives: 'மாற்று வழிகள்', declarationHead: 'உறுதிமொழி',
+    declaration: 'இந்தச் சிகிச்சை, அதன் அபாயங்கள், பயன்கள் மற்றும் மாற்று வழிகள் (சிகிச்சை செய்யாமல் இருப்பது உட்பட) எனக்குப் புரியும் மொழியில் விளக்கப்பட்டன. கேள்விகள் கேட்க வாய்ப்பு கிடைத்தது. சிகிச்சைக்கு ஒப்புக்கொள்கிறேன்; சிகிச்சை தொடங்கும் முன் ஒப்புதலைத் திரும்பப் பெறலாம் என அறிவேன்.',
+    understood: 'அபாயங்கள், பயன்கள் மற்றும் மாற்று வழிகளைப் புரிந்துகொண்டேன்.', signPatient: 'நோயாளி அல்லது பாதுகாவலர் கையொப்பம்', signName: 'பெயர் மற்றும் உறவு (பாதுகாவலர் எனில்)', signDentist: 'மருத்துவர் கையொப்பம்', viaPhone: 'சொந்த கைபேசியில் கையொப்பம்', viaTablet: 'மருத்துவமனையில் கையொப்பம்', signerName: 'கையொப்பமிடுபவர் பெயர்', relation: 'நோயாளியுடன் உறவு (பெற்றோர் / பாதுகாவலர்)', draw: 'கட்டத்தில் கையொப்பமிடவும்', clear: 'அழி', confirm: 'உறுதி செய்து கையொப்பமிடு', done: 'கையொப்பமிடப்பட்டது. நன்றி.' }
+};
+
+const T = (en, ta) => ({ en: { title: en[0], risks: en[1], benefits: en[2], alternatives: en[3] }, ta: { title: ta[0], risks: ta[1], benefits: ta[2], alternatives: ta[3] } });
+
+export const CONSENT_TEMPLATES = {
+  rct: T(['Root canal treatment',
+    'Pain or tenderness for a few days. Swelling or infection. An instrument may separate inside the canal. A canal may not be fully cleaned. The tooth may become brittle and usually needs a crown. The treatment may fail and need repeating, surgery or removal of the tooth. Reaction to local anaesthetic.',
+    'Removes infected tissue, relieves pain and helps keep your natural tooth.',
+    'Removal of the tooth, followed by an implant, bridge, partial denture or leaving the gap. No treatment, which can allow the infection to spread.'],
+  ['வேர் சிகிச்சை',
+    'சில நாட்கள் வலி அல்லது தொடும்போது வலி. வீக்கம் அல்லது தொற்று. கருவி வேர்க்குழாயில் உடையக்கூடும். குழாய் முழுமையாகச் சுத்தமாகாமல் போகலாம். பல் உடையக்கூடியதாக மாறலாம்; பொதுவாக கிரவுன் தேவை. சிகிச்சை தோல்வியடைந்து மீண்டும் சிகிச்சை, அறுவை அல்லது பல் அகற்றுதல் தேவைப்படலாம். மயக்க ஊசிக்கு ஒவ்வாமை.',
+    'தொற்றுள்ள திசுவை அகற்றி வலியைக் குறைக்கிறது; இயற்கைப் பல்லைத் தக்கவைக்க உதவுகிறது.',
+    'பல்லை அகற்றி இம்ப்ளான்ட், பிரிட்ஜ், பகுதி பல்செட் அல்லது இடைவெளி விடுதல். சிகிச்சை செய்யாவிட்டால் தொற்று பரவலாம்.']),
+  extraction: T(['Tooth extraction',
+    'Pain, swelling, bruising and bleeding. Dry socket. Infection. Part of a root may remain. Damage to nearby teeth or fillings. Rarely, numbness of the lip, chin or tongue, an opening into the sinus, or jaw injury.',
+    'Removes a tooth that cannot be saved or is causing harm, and relieves pain or infection.',
+    'Root canal treatment and restoration where possible, or monitoring. No treatment, which may lead to pain or spreading infection.'],
+  ['பல் அகற்றுதல்',
+    'வலி, வீக்கம், கன்றிப்போதல், ரத்தக்கசிவு. உலர் குழி (dry socket). தொற்று. வேரின் ஒரு பகுதி தங்கலாம். அருகிலுள்ள பற்கள் அல்லது நிரப்புதல்கள் பாதிக்கப்படலாம். அரிதாக உதடு, தாடை அல்லது நாக்கில் மரத்துப்போதல், சைனஸ் திறப்பு அல்லது தாடைக் காயம்.',
+    'காப்பாற்ற முடியாத அல்லது தீங்கு விளைவிக்கும் பல்லை அகற்றி வலி அல்லது தொற்றைக் குறைக்கிறது.',
+    'முடிந்தால் வேர் சிகிச்சை, அல்லது கண்காணிப்பு. சிகிச்சை செய்யாவிட்டால் வலி அல்லது தொற்று பரவலாம்.']),
+  implant: T(['Dental implant',
+    'Pain, swelling, bleeding and infection. The implant may not join with the bone and may need removal. Injury to nerves causing numbness. Sinus involvement. Smoking, diabetes and poor oral hygiene raise the risk of failure.',
+    'Replaces a missing tooth with a fixed support that does not rely on neighbouring teeth.',
+    'Fixed bridge, removable partial denture, or leaving the space.'],
+  ['பல் இம்ப்ளான்ட்',
+    'வலி, வீக்கம், ரத்தக்கசிவு, தொற்று. இம்ப்ளான்ட் எலும்புடன் இணையாமல் அகற்ற வேண்டியிருக்கலாம். நரம்புக் காயத்தால் மரத்துப்போதல். சைனஸ் பாதிப்பு. புகைப்பிடித்தல், சர்க்கரை நோய், வாய்ச் சுகாதாரக் குறைவு தோல்வி அபாயத்தை அதிகரிக்கும்.',
+    'அருகிலுள்ள பற்களைச் சாராத நிலையான ஆதரவுடன் இழந்த பல்லை ஈடுசெய்கிறது.',
+    'நிலையான பிரிட்ஜ், கழற்றக்கூடிய பகுதி பல்செட், அல்லது இடைவெளி விடுதல்.']),
+  crown: T(['Crown and bridge',
+    'Sensitivity after the tooth is shaped. The tooth may later need root canal treatment. The crown may chip, loosen or need replacement. Gum irritation. Colour may not match exactly.',
+    'Strengthens and restores the shape and function of a damaged tooth, or replaces a missing one.',
+    'Large filling, onlay, implant, removable denture, or no treatment.'],
+  ['கிரவுன் மற்றும் பிரிட்ஜ்',
+    'பல்லை வடிவமைத்த பின் கூச்சம். பின்னர் வேர் சிகிச்சை தேவைப்படலாம். கிரவுன் உடையலாம், தளரலாம் அல்லது மாற்ற வேண்டியிருக்கலாம். ஈறு எரிச்சல். நிறம் முழுமையாகப் பொருந்தாமல் இருக்கலாம்.',
+    'சேதமடைந்த பல்லை வலுப்படுத்தி வடிவத்தையும் செயல்பாட்டையும் மீட்கிறது, அல்லது இழந்த பல்லை ஈடுசெய்கிறது.',
+    'பெரிய நிரப்புதல், ஆன்லே, இம்ப்ளான்ட், கழற்றக்கூடிய பல்செட், அல்லது சிகிச்சை இல்லாமல் விடுதல்.']),
+  ortho: T(['Orthodontic treatment',
+    'Discomfort and mouth ulcers. White marks or decay if cleaning is poor. Shortening of roots. Gum problems. Teeth may move back without retainers. Treatment may take longer than planned.',
+    'Improves the position of the teeth and the bite, which can make cleaning and chewing easier.',
+    'Limited treatment, restorative work, or no treatment.'],
+  ['பல் சீரமைப்பு சிகிச்சை',
+    'அசௌகரியம், வாய்ப்புண். சுத்தம் குறைந்தால் வெள்ளைப் புள்ளிகள் அல்லது சொத்தை. வேர் குட்டையாதல். ஈறு பிரச்சினைகள். ரிடெய்னர் அணியாவிட்டால் பற்கள் பழைய நிலைக்குத் திரும்பலாம். சிகிச்சை திட்டமிட்டதைவிட நீளலாம்.',
+    'பற்களின் அமைப்பையும் கடியையும் சீராக்கி சுத்தம் செய்தலையும் மெல்லுதலையும் எளிதாக்கும்.',
+    'வரையறுக்கப்பட்ட சிகிச்சை, மறுசீரமைப்புப் பணி, அல்லது சிகிச்சை இல்லாமல் விடுதல்.']),
+  custom: { en: { title: '', risks: '', benefits: '', alternatives: '' }, ta: { title: '', risks: '', benefits: '', alternatives: '' } }
+};

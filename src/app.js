@@ -8,7 +8,14 @@ import { router as authRouter } from './routes/auth.js';
 import { router as patientRouter } from './routes/patient.js';
 import { router as daily } from './routes/app-daily.js';
 import { router as patients } from './routes/app-patients.js';
-import { router as admin } from './routes/app-admin.js';
+import { router as manage } from './routes/app-admin.js';
+import { router as entry } from './routes/entry.js';
+import { router as today } from './routes/app-today.js';
+import { router as clinical } from './routes/app-clinical.js';
+import { router as lab } from './routes/app-lab.js';
+import { router as billing } from './routes/app-billing.js';
+import { router as settings } from './routes/app-settings.js';
+import { router as setup } from './routes/app-setup.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,11 +40,13 @@ export function createApp() {
   app.use(mw.sameOrigin);
   app.use(mw.loadStaff);
   app.use(mw.loadPatient);
+  app.use(mw.language);
 
+  app.use('/', entry);
   app.use('/p', patientRouter);
   app.use('/', authRouter);
   app.use('/', publicRouter);
-  app.use('/app', mw.requireStaff, daily, patients, admin);
+  app.use('/app', mw.requireStaff, today, daily, patients, clinical, lab, billing, manage, settings, setup);
 
   app.use(mw.notFound);
   app.use(mw.errorHandler);

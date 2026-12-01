@@ -3,3 +3,4 @@ data/*.db*
 data/files
 .env
 Svastha_One_Landing_Page/
+backups
