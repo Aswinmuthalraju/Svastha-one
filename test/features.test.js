@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { db, D, makeClinic, makePatient, futureWeekday } from './helpers.js';
 const { createApp } = await import('../src/app.js');
+const { createPatientApp } = await import('../patient-portal/app.js');
 const { createUser, addMembership } = await import('../src/bootstrap.js');
 const { tick } = await import('../src/scheduler.js');
 const { sentLog } = await import('../src/lib/whatsapp/console.js');
@@ -21,9 +22,14 @@ const { detectIntent } = await import('../src/services/receptionist.js');
 const { deleteRecord } = await import('../src/services/deletion.js');
 const { readFile } = await import('../src/lib/files.js');
 
-let server, base;
-before(async () => { await new Promise((r) => { server = createApp().listen(0, r); }); base = `http://127.0.0.1:${server.address().port}`; });
-after(() => server.close());
+let server, base, ptServer, ptBase;
+before(async () => {
+  await new Promise((r) => { server = createApp().listen(0, r); });
+  base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((r) => { ptServer = createPatientApp().listen(0, r); });
+  ptBase = `http://127.0.0.1:${ptServer.address().port}`;
+});
+after(() => { server.close(); ptServer.close(); });
 
 let seq = 0;
 function person(clinic, role, extra = {}) {
@@ -32,13 +38,13 @@ function person(clinic, role, extra = {}) {
   addMembership(uid, clinic.id, role, extra);
   return { id: uid, email, name: `${role} ${seq}` };
 }
-async function session(email) {
+async function session(email, origin = base) {
   resetRateLimits();
   const jar = new Map();
   const send = async (method, p, { form, raw, headers = {} } = {}) => {
     const h = { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), ...headers };
     if (form) h['content-type'] = 'application/x-www-form-urlencoded';
-    const res = await fetch(base + p, { method, headers: h, redirect: 'manual', body: form ? new URLSearchParams(form).toString() : raw });
+    const res = await fetch(origin + p, { method, headers: h, redirect: 'manual', body: form ? new URLSearchParams(form).toString() : raw });
     for (const c of res.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar.set(kv.slice(0, i), kv.slice(i + 1)); }
     res.body_ = Buffer.from(await res.arrayBuffer()); res.text_ = res.body_.toString();
     return res;
@@ -188,7 +194,7 @@ test('consent: signed on a phone link, locked afterwards; paper scan path; guard
   const linkPage = await web.post(`/app/consent/${f.id}/link`);
   const token = /\/p\/consent\/([\w-]+)/.exec(linkPage.text_)[1];
   assert.match(linkPage.text_, /<svg/);
-  const phone = await session();
+  const phone = await session(null, ptBase);
   assert.equal((await phone.get(`/p/consent/${token}`)).status, 200);
   assert.equal((await phone.get('/p/consent/wrong-token')).status, 404);
   await phone.post(`/p/consent/${token}`, { signature: signature(), signerName: 'Adult Patient' });
