@@ -86,7 +86,9 @@ function dentistView(req, ctx) {
   const results = db.all(`SELECT o.id, o.order_code, o.test_type, o.completed_at, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id
     WHERE o.clinic_id = ? AND o.dentist_id = ? AND o.status = 'completed' AND o.completed_at > ? ORDER BY o.completed_at DESC LIMIT 6`, clinic.id, user.id, addDays(nowIso(), -3));
   const rejected = db.all(`SELECT o.id, o.order_code, o.reject_reason, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id WHERE o.clinic_id = ? AND o.dentist_id = ? AND o.status = 'rejected'`, clinic.id, user.id);
+  const drafts = planAllows(clinic, 'education') ? db.get("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'", clinic.id).n : 0;
   return html`${flags.length ? html`<section style="margin-bottom:8px"><header class="label" style="margin-bottom:8px">Post-op flags: reported pain or swelling</header>${callCards(flags)}</section>` : ''}
+    ${drafts ? html`<div class="callout info" style="margin-bottom:16px"><strong>${drafts} education article${drafts > 1 ? 's' : ''} awaiting approval.</strong> <a href="/app/content">Review in Education</a>.</div>` : ''}
     ${schedule(req, appts, { chairside: true })}
     <div class="two-col" style="margin-top:28px">
       <section><header class="label" style="margin-bottom:8px">Treatments needing a date</header>
@@ -131,7 +133,21 @@ router.get('/', (req, res, next) => (req.staff.role === 'lab' ? res.redirect('/a
   let view;
   if (role === 'dentist' || chair) view = dentistView(req, { ...ctx, tasks: calls });
   else if (role === 'front_desk') view = deskView(req, { ...ctx, tasks: calls });
-  else if (role === 'admin') view = html`${setupBox || html`<div class="callout ok">Setup is complete.</div>`}<div class="row" style="margin-top:16px"><a class="btn" href="/app/setup">Setup checklist</a><a class="btn" href="/app/team">Team and credentials</a><a class="btn" href="/app/setup/deletions">Deletion log</a></div>${schedule(req, ctx.appts)}`;
+  else if (role === 'admin') {
+    const left = checklist.filter((s) => !s.done).length;
+    const credGaps = db.get("SELECT COUNT(*) AS n FROM memberships WHERE clinic_id = ? AND active = 1 AND (role = 'dentist' OR (role = 'owner' AND is_dentist = 1)) AND (qualification IS NULL OR council_reg IS NULL)", clinic.id).n;
+    const erasureReady = ctx.tasks.filter((x) => x.kind === 'erasure_request' && x.approved_at).length;
+    const deletions = db.get("SELECT COUNT(*) AS n FROM audit_log WHERE clinic_id = ? AND action = 'record.delete'", clinic.id).n;
+    view = html`<div class="stats">
+        ${stat('Setup remaining', left, `${checklist.length - left} of ${checklist.length} done`, left ? 'hot' : 'good', '/app/setup')}
+        ${stat('Credential gaps', credGaps, 'Dentists missing qualification or reg', credGaps ? 'hot' : '', '/app/team')}
+        ${stat('Ready to erase', erasureReady, 'Approved by owner', erasureReady ? 'hot' : '')}
+        ${stat('Records deleted', deletions, 'Audit logged', '', '/app/setup/deletions')}
+      </div>
+      ${setupBox || html`<div class="callout ok" style="margin-top:16px">Setup is complete.</div>`}
+      <div class="row" style="margin-top:16px"><a class="btn" href="/app/setup">Setup checklist</a><a class="btn" href="/app/team">Team and credentials</a><a class="btn" href="/app/setup/deletions">Deletion log</a></div>
+      ${schedule(req, ctx.appts)}`;
+  }
   else view = html`${ownerView(req, { ...ctx, tasks: calls })}${setupBox}${schedule(req, ctx.appts)}`;
   const switcher = dual ? html`<nav class="tabs" aria-label="Workspace"><a href="/app" ${chair ? '' : raw('aria-current="page"')}>Business view</a><a href="/app?view=chair" ${chair ? raw('aria-current="page"') : ''}>Chairside view</a></nav>` : '';
   res.send(staffPage(req, {
