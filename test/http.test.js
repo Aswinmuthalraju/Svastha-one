@@ -2,19 +2,22 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, D, futureWeekday } from './helpers.js';
 import { createApp } from '../src/app.js';
+import { createPatientApp } from '../patient-portal/app.js';
 import { sentLog } from '../src/lib/whatsapp/console.js';
 import { resetRateLimits } from '../src/lib/auth.js';
 
-let server, base;
+let server, base, ptServer, ptBase;
 before(async () => {
   const app = createApp();
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((r) => { ptServer = createPatientApp().listen(0, r); });
+  ptBase = `http://127.0.0.1:${ptServer.address().port}`;
 });
-after(() => server.close());
+after(() => { server.close(); ptServer.close(); });
 
 /** Tiny browser: keeps cookies, never follows redirects automatically. */
-function browser() {
+function browser(origin = base) {
   const jar = new Map();
   const send = async (method, path, { form, json, raw, headers = {} } = {}) => {
     const h = { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), ...headers };
@@ -22,7 +25,7 @@ function browser() {
     if (form) { body = new URLSearchParams(form).toString(); h['content-type'] = 'application/x-www-form-urlencoded'; }
     if (json) { body = JSON.stringify(json); h['content-type'] = 'application/json'; }
     if (raw) body = raw;
-    const res = await fetch(base + path, { method, headers: h, body, redirect: 'manual' });
+    const res = await fetch(origin + path, { method, headers: h, body, redirect: 'manual' });
     for (const c of res.headers.getSetCookie()) {
       const [kv] = c.split(';'); const i = kv.indexOf('=');
       const k = kv.slice(0, i), v = kv.slice(i + 1);
@@ -155,7 +158,9 @@ test('education articles need a dentist approval and pass the linter', async () 
 
 test('public landing, legal, booking pages render; online booking creates a patient and appointment', async () => {
   const pub = browser();
-  for (const p of ['/', '/privacy', '/terms', '/healthz', '/login', '/p/login']) ok(await pub.get(p), p);
+  for (const p of ['/', '/privacy', '/terms', '/healthz', '/login']) ok(await pub.get(p), p);
+  assert.equal((await pub.get('/p/login')).status, 404, 'clinic app no longer serves patient login');
+  ok(await browser(ptBase).get('/p/login'), '/p/login on patient portal');
   const date = futureWeekday(6);
   const page = await pub.get(`/c/asha-dental/book?date=${date}`);
   ok(page, 'booking page');
@@ -212,7 +217,7 @@ test('WhatsApp webhook needs the secret and routes a reply', async () => {
 
 test('patient app: OTP sign-in, pages, consent, export and deletion request', async () => {
   resetRateLimits();
-  const pt = browser();
+  const pt = browser(ptBase);
   let r = await pt.post('/p/login', { phone: '98400 12345' });
   assert.equal(r.status, 302);
   const code = /your code is (\d{6})/.exec(decodeURIComponent(pt.jar.get('sv_flash')))[1];
@@ -223,13 +228,13 @@ test('patient app: OTP sign-in, pages, consent, export and deletion request', as
   assert.equal(loc(r), '/p');
   for (const p of ['/p', '/p/appointments', '/p/records', '/p/privacy', '/p/export.json', '/p/offline']) ok(await pt.get(p), p);
   assert.equal((await pt.get('/manifest.webmanifest')).status, 200);
-  assert.equal((await pt.get('/app')).status, 302, 'a patient session is not a staff session');
+  assert.equal((await pt.get('/app')).status, 404, 'patient portal does not expose clinic staff routes');
   await pt.post('/p/consent', { who: patientId, on: '0' });
   assert.equal(db.get('SELECT opt_in FROM patients WHERE id = ?', patientId).opt_in, 0);
   await pt.post('/p/erasure', { who: patientId });
   assert.equal(D.openTasks(clinic.id).some((t) => t.kind === 'erasure_request'), true);
   // An unregistered number gets the same response and no session.
-  const stranger = browser();
+  const stranger = browser(ptBase);
   r = await stranger.post('/p/login', { phone: '9999999999' });
   assert.match(loc(r), /verify/);
 });
