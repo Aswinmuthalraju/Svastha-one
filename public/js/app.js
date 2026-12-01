@@ -274,4 +274,129 @@
   $$('form[data-clear-cache]').forEach(function (f) {
     f.addEventListener('submit', function () { if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }); });
   });
+
+  // Word-by-word blur reveal helper
+  function renderWordReveal(el, text) {
+    el.textContent = '';
+    var words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    words.forEach(function (word, i) {
+      if (i > 0) el.appendChild(document.createTextNode(' '));
+      var span = document.createElement('span');
+      span.className = 'greet-word';
+      span.style.setProperty('--index', String(i));
+      span.textContent = word;
+      el.appendChild(span);
+    });
+    return words.length;
+  }
+
+  // Apply blur reveal on the / greeting hero
+  $$('.greet h1, .greet-hero h1').forEach(function (h1) { renderWordReveal(h1, h1.textContent); });
+
+  // Reusable glassmorphic greeting overlay
+  function showGreetingOverlay(opts) {
+    opts = opts || {};
+    var userName = opts.userName || 'there';
+    var clinicName = opts.clinicName || 'Svastha One';
+    var storageKey = opts.storageKey || 'hasVisited';
+    var visited = null;
+    try { visited = localStorage.getItem(storageKey); } catch (e) { visited = null; }
+
+    var existing = document.querySelector('.greet-overlay');
+    if (existing) existing.remove();
+
+    var overlay = document.createElement('div');
+    overlay.className = 'greet-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+
+    var card = document.createElement('div');
+    card.className = 'greet-overlay-card';
+
+    var clinicEl = document.createElement('div');
+    clinicEl.className = 'greet-overlay-clinic';
+    clinicEl.textContent = clinicName;
+    card.appendChild(clinicEl);
+
+    var titleEl = document.createElement('h2');
+    titleEl.className = 'greet-overlay-title';
+    var isFirst = !visited;
+    var message = opts.customMessage || (isFirst ? ('Welcome to ' + clinicName + ', ' + userName) : ('Welcome back, ' + userName));
+    var wordCount = renderWordReveal(titleEl, message);
+    overlay.setAttribute('aria-label', message);
+    card.appendChild(titleEl);
+
+    var dismissed = false;
+    var timer = null;
+    function dismiss() {
+      if (dismissed) return;
+      dismissed = true;
+      if (timer) clearTimeout(timer);
+      try { localStorage.setItem(storageKey, 'true'); } catch (e) {}
+      overlay.classList.add('is-leaving');
+      setTimeout(function () { overlay.remove(); }, 620);
+    }
+
+    if (isFirst) {
+      var subEl = document.createElement('p');
+      subEl.className = 'greet-overlay-sub';
+      subEl.style.setProperty('--sub-delay', (wordCount * 100 + 80) + 'ms');
+      subEl.textContent = opts.subText || 'Let\u2019s set up your workspace';
+      card.appendChild(subEl);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn primary big greet-overlay-cta';
+      btn.style.setProperty('--cta-delay', (wordCount * 100 + 180) + 'ms');
+      btn.textContent = 'Continue';
+      btn.addEventListener('click', dismiss);
+      card.appendChild(btn);
+      setTimeout(function () { if (!dismissed) btn.focus(); }, 100);
+    } else {
+      timer = setTimeout(dismiss, 2200);
+      overlay.addEventListener('click', dismiss);
+    }
+
+    document.addEventListener('keydown', function onEsc(e) {
+      if (e.key === 'Escape') { document.removeEventListener('keydown', onEsc); dismiss(); }
+    });
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+  window.showGreetingOverlay = showGreetingOverlay;
+
+  // Stage 1 glassmorphic blur curtain on the / front greeting page
+  var entryGreet = document.querySelector('.greet-shell[data-entry-greet]');
+  if (entryGreet) {
+    var entrySessionKey = 'sv_entry_greet_shown';
+    var entryShown = null;
+    try { entryShown = sessionStorage.getItem(entrySessionKey); } catch (e) { entryShown = null; }
+    if (!entryShown) {
+      try { sessionStorage.setItem(entrySessionKey, '1'); } catch (e) {}
+      var isFreshInstall = entryGreet.getAttribute('data-greet-fresh') === '1';
+      showGreetingOverlay({
+        clinicName: entryGreet.getAttribute('data-greet-clinic'),
+        customMessage: entryGreet.getAttribute('data-greet-title'),
+        subText: isFreshInstall ? 'Let\u2019s configure your clinic workspace' : 'Clinic workspace ready',
+        storageKey: 'hasVisited_entry'
+      });
+    }
+  }
+
+  // Auto-show once per browser session when entering the staff dashboard
+  var appShell = document.querySelector('.app[data-greet-user]');
+  if (appShell) {
+    var sessionKey = 'sv_greet_shown_' + (appShell.getAttribute('data-greet-id') || 'staff');
+    var alreadyShown = null;
+    try { alreadyShown = sessionStorage.getItem(sessionKey); } catch (e) { alreadyShown = null; }
+    if (!alreadyShown) {
+      try { sessionStorage.setItem(sessionKey, '1'); } catch (e) {}
+      showGreetingOverlay({
+        userName: appShell.getAttribute('data-greet-user'),
+        clinicName: appShell.getAttribute('data-greet-clinic'),
+        storageKey: 'hasVisited_' + (appShell.getAttribute('data-greet-id') || 'staff')
+      });
+    }
+  }
 })();
