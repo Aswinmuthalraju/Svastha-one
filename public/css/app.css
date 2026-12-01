@@ -699,3 +699,74 @@ body.greet-page {
   .greet-hero h1 { font-size: 30px; }
   .greet-meta { grid-template-columns: 1fr 1fr; }
 }
+
+/* role-distinct inside layouts & calm staggered micro-animations */
+.role-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main .btn, .main button.btn { min-height: 42px; }
+}
+@media (min-width: 1180px) {
+  .role-split { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr); gap: 28px; }
+}
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+}
+.lab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 168px;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, border-color 180ms ease;
+}
+.lab-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 10px 26px rgba(14, 30, 39, 0.07);
+}
+.lab-card.urgent { border-left: 4px solid var(--alert); }
+.lab-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 1000px) {
+  .lab-detail-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr); gap: 28px; }
+}
+
+.stat, .call-card, .lab-card, .panel.record {
+  animation: cardReveal 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.stat:nth-child(1), .lab-card:nth-child(1), .call-card:nth-child(1) { animation-delay: 20ms; }
+.stat:nth-child(2), .lab-card:nth-child(2), .call-card:nth-child(2) { animation-delay: 55ms; }
+.stat:nth-child(3), .lab-card:nth-child(3), .call-card:nth-child(3) { animation-delay: 90ms; }
+.stat:nth-child(4), .lab-card:nth-child(4), .call-card:nth-child(4) { animation-delay: 125ms; }
+.stat:nth-child(5), .lab-card:nth-child(5), .call-card:nth-child(5) { animation-delay: 160ms; }
+.stat:nth-child(6), .lab-card:nth-child(6), .call-card:nth-child(6) { animation-delay: 195ms; }
+
+.meter > i {
+  transform-origin: left center;
+  animation: meterGrow 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes cardReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes meterGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stat, .call-card, .lab-card, .panel.record, .meter > i, body.staff .main > * {
+    animation: none;
+    transition: none;
+  }
+}

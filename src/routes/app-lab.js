@@ -18,12 +18,12 @@ const DELIVERY = { sent: ['Sent to patient', 'ok'], print: ['Ready to print / ha
 const deliveryChip = (d) => (d ? chip(...DELIVERY[d]) : '');
 
 function board(req, orders, done) {
-  const { clinic } = req.staff;
-  return orders.length ? html`<div class="list">${orders.map((o) => html`<div class="call-card ${o.urgency === 'urgent' && !done ? 'urgent' : ''}">
-    <div><div class="who"><a class="name mono" href="/app/lab/${o.id}">${o.order_code}</a> ${urgency(o)} ${statusChip(o.status)} ${deliveryChip(o.delivery)}</div>
-      <div class="lab-ident"><strong>${o.pname}</strong> <span class="mono small">${o.patient_id}</span> · ${age(o.dob)}</div>
-      <div class="why">${o.test_type}${o.tooth_code ? ` · tooth ${o.tooth_code}` : ''} · requested by ${o.dname} · ${showDateTime(done ? o.completed_at : o.created_at)}</div></div>
-    <a class="btn sm ${done ? '' : 'primary'}" href="/app/lab/${o.id}">${done ? 'Open' : 'Work on it'}</a></div>`)}</div>`
+  return orders.length ? html`<div class="lab-grid">${orders.map((o) => html`<article class="panel lab-card ${o.urgency === 'urgent' && !done ? 'urgent' : ''}">
+    <div class="row between"><a class="name mono" href="/app/lab/${o.id}">${o.order_code}</a><span class="row" style="gap:6px">${urgency(o)}${statusChip(o.status)}</span></div>
+    <div class="lab-ident"><strong>${o.pname}</strong> <span class="mono small">${o.patient_id}</span> · ${age(o.dob)}</div>
+    <div class="why">${o.test_type}${o.tooth_code ? ` · tooth ${o.tooth_code}` : ''}</div>
+    <div class="row between" style="margin-top:auto;padding-top:8px"><span class="small muted">by ${o.dname} · ${showDateTime(done ? o.completed_at : o.created_at)}</span><a class="btn sm ${done ? '' : 'primary'}" href="/app/lab/${o.id}">${done ? 'Open' : 'Work on it'}</a></div>
+    ${o.delivery ? html`<div style="margin-top:6px">${deliveryChip(o.delivery)}</div>` : ''}</article>`)}</div>`
     : empty(done ? 'No completed orders yet' : 'No open orders', done ? '' : 'New orders from dentists appear here.');
 }
 
@@ -52,19 +52,25 @@ router.get('/lab/:id', guard('lab_view'), (req, res) => {
   res.send(staffPage(req, {
     title: o.order_code,
     body: html`${pageHead(o.order_code, o.test_type, html`${urgency(o)} ${statusChip(o.status)} ${deliveryChip(o.delivery)}`)}
-      <div class="panel ident"><div class="lab-ident big"><strong>${o.pname}</strong><span class="mono">${o.patient_id}</span></div>
-        <dl class="kv"><dt>Age</dt><dd>${age(o.dob)}</dd><dt>Phone</dt><dd class="mono">${o.phone}</dd><dt>Tooth</dt><dd>${o.tooth_code || 'Not specified'}</dd><dt>Requested by</dt><dd>${o.dname}</dd><dt>Ordered</dt><dd>${showDateTime(o.created_at)}</dd><dt>Instructions</dt><dd class="pre">${o.instructions || 'None'}</dd></dl>
-        ${can('patients') ? html`<p><a href="/app/patients/${o.patient_id}?tab=lab">Open patient record</a></p>` : ''}</div>
-      ${o.status === 'rejected' ? html`<div class="callout" style="margin-top:16px"><strong>Re-collect needed.</strong> ${o.reject_reason}</div>` : ''}
-      ${files.length ? html`<section class="section"><header><h2>Files</h2></header><ul class="list">${files.map((d) => html`<li><span>${d.title}<br><span class="small muted">${showDateTime(d.created_at)}</span></span><a class="btn sm" href="${signFileLink(d.id, 10)}" target="_blank" rel="noopener">View / print</a></li>`)}</ul></section>` : ''}
-      ${o.result_summary ? html`<section class="section"><header><h2>Findings</h2><span class="small muted">${o.cname || ''} · ${showDateTime(o.completed_at)}</span></header><p class="pre panel">${o.result_summary}</p></section>` : ''}
-      ${can('lab_process') ? html`
-        ${o.status === 'requested' || o.status === 'rejected' ? html`<form method="post" action="/app/lab/${o.id}/start" style="margin-top:16px"><button class="btn primary" type="submit">${o.status === 'rejected' ? 'Sample re-collected, start' : 'Start work'}</button></form>` : ''}
-        ${o.status === 'in_progress' ? html`<section class="section"><header><h2>Result</h2></header>
-          <form data-upload="/app/lab/${o.id}/files" class="panel stack" style="margin-bottom:12px"><div class="form-grid"><div class="field"><label for="lf">Scan or machine report <span class="opt">optional</span></label><input id="lf" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required></div><div class="field"><label for="lt">File label</label><input id="lt" name="title" value="Scan" required></div></div><div><button class="btn" type="submit">Attach file</button> <span class="small muted" data-upload-status role="status"></span></div></form>
-          <form method="post" action="/app/lab/${o.id}/complete" class="panel stack" data-confirm="Publish this result for ${o.pname}? It goes to the dentist and the patient."><div class="field"><label for="rs">Findings and measurements</label><textarea id="rs" name="summary" rows="8" required></textarea></div><div><button class="btn primary" type="submit">Complete and publish result</button></div></form></section>` : ''}
-        ${open ? html`<details style="margin-top:12px"><summary class="btn sm quiet">Sample needs to be collected again</summary><form method="post" action="/app/lab/${o.id}/reject" class="panel stack" style="margin-top:8px"><div class="field"><label for="rr">Reason</label><input id="rr" name="reason" required minlength="3"></div><button class="btn sm" type="submit">Mark as re-collect</button></form></details>` : ''}` : ''}
-      <div class="row" style="margin-top:20px">${o.delivery === 'print' && can('consent_handle') ? confirmForm(`/app/lab/${o.id}/handover`, 'Mark handed to patient', 'Confirm the printed report was given to the patient.', 'sm') : ''}${deleteControl(req, 'lab_order', o.id, `order ${o.order_code}`)}</div>`
+      <div class="lab-detail-grid">
+        <div class="stack">
+          <div class="panel ident"><div class="lab-ident big"><strong>${o.pname}</strong><span class="mono">${o.patient_id}</span></div>
+            <dl class="kv"><dt>Age</dt><dd>${age(o.dob)}</dd><dt>Phone</dt><dd class="mono">${o.phone}</dd><dt>Tooth</dt><dd>${o.tooth_code || 'Not specified'}</dd><dt>Requested by</dt><dd>${o.dname}</dd><dt>Ordered</dt><dd>${showDateTime(o.created_at)}</dd><dt>Instructions</dt><dd class="pre">${o.instructions || 'None'}</dd></dl>
+            ${can('patients') ? html`<p><a href="/app/patients/${o.patient_id}?tab=lab">Open patient record</a></p>` : ''}</div>
+          ${o.status === 'rejected' ? html`<div class="callout"><strong>Re-collect needed.</strong> ${o.reject_reason}</div>` : ''}
+          ${files.length ? html`<section class="section" style="margin-top:0"><header><h2>Files</h2></header><ul class="list">${files.map((d) => html`<li><span>${d.title}<br><span class="small muted">${showDateTime(d.created_at)}</span></span><a class="btn sm" href="${signFileLink(d.id, 10)}" target="_blank" rel="noopener">View / print</a></li>`)}</ul></section>` : ''}
+        </div>
+        <div class="stack">
+          ${o.result_summary ? html`<section class="section" style="margin-top:0"><header><h2>Findings</h2><span class="small muted">${o.cname || ''} · ${showDateTime(o.completed_at)}</span></header><p class="pre panel">${o.result_summary}</p></section>` : ''}
+          ${can('lab_process') ? html`
+            ${o.status === 'requested' || o.status === 'rejected' ? html`<form method="post" action="/app/lab/${o.id}/start"><button class="btn primary" type="submit">${o.status === 'rejected' ? 'Sample re-collected, start' : 'Start work'}</button></form>` : ''}
+            ${o.status === 'in_progress' ? html`<section class="section" style="margin-top:0"><header><h2>Result</h2></header>
+              <form data-upload="/app/lab/${o.id}/files" class="panel stack" style="margin-bottom:12px"><div class="form-grid"><div class="field"><label for="lf">Scan or machine report <span class="opt">optional</span></label><input id="lf" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required></div><div class="field"><label for="lt">File label</label><input id="lt" name="title" value="Scan" required></div></div><div><button class="btn" type="submit">Attach file</button> <span class="small muted" data-upload-status role="status"></span></div></form>
+              <form method="post" action="/app/lab/${o.id}/complete" class="panel stack" data-confirm="Publish this result for ${o.pname}? It goes to the dentist and the patient."><div class="field"><label for="rs">Findings and measurements</label><textarea id="rs" name="summary" rows="8" required></textarea></div><div><button class="btn primary" type="submit">Complete and publish result</button></div></form></section>` : ''}
+            ${open ? html`<details><summary class="btn sm quiet">Sample needs to be collected again</summary><form method="post" action="/app/lab/${o.id}/reject" class="panel stack" style="margin-top:8px"><div class="field"><label for="rr">Reason</label><input id="rr" name="reason" required minlength="3"></div><button class="btn sm" type="submit">Mark as re-collect</button></form></details>` : ''}` : ''}
+          <div class="row">${o.delivery === 'print' && can('consent_handle') ? confirmForm(`/app/lab/${o.id}/handover`, 'Mark handed to patient', 'Confirm the printed report was given to the patient.', 'sm') : ''}${deleteControl(req, 'lab_order', o.id, `order ${o.order_code}`)}</div>
+        </div>
+      </div>`
   }));
 });
 router.post('/lab/:id/start', guard('lab_process'), (req, res) => { Lab.startOrder(req.staff.clinic, req.params.id, by(req)); res.redirect(`/app/lab/${req.params.id}`); });

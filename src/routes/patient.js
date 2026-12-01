@@ -23,16 +23,21 @@ import { audit } from '../lib/audit.js';
 export const router = Router();
 const pActor = (req) => ({ actorType: 'patient', actorId: req.patientSession.phone });
 
-const ptAuth = (opts) => authPage({ ...opts, bodyClass: 'patient-auth', head: '<link rel="stylesheet" href="/patient-css/patient.css?v=1">' });
+const ptAuth = (opts) => authPage({ ...opts, bodyClass: 'patient-auth', head: '<link rel="stylesheet" href="/patient-css/patient.css?v=2">' });
+const readLastPatient = (req) => { try { return req.cookies.sv_last_patient ? JSON.parse(req.cookies.sv_last_patient) : null; } catch { return null; } };
 
 /* ---------- sign in with phone + one-time code ---------- */
 router.get('/login', (req, res) => {
   if (req.patientSession) return res.redirect('/p');
+  const last = req.query.switch ? null : readLastPatient(req);
+  const prefill = typeof req.query.phone === 'string' ? req.query.phone : (last?.phone ? last.phone.slice(3) : '');
   res.send(ptAuth({
     title: 'Patient sign in', lang: req.lang,
-    body: html`<div class="panel stack"><h1>Your visits and records</h1><p class="muted">Enter the mobile number you gave your clinic. We send a 6-digit code on WhatsApp.</p>
+    body: html`<div class="panel stack"><h1>Your visits and records</h1>
+      ${last && prefill ? html`<p class="muted">Welcome back, <strong>${last.name.split(' ')[0]}</strong>. Tap Send code to get a 6-digit WhatsApp code. <a href="/p/login?switch=1">Use a different number</a></p>`
+        : html`<p class="muted">Enter the mobile number you gave your clinic. We send a 6-digit code on WhatsApp.</p>`}
       ${req.flash ? html`<div class="flash error" role="alert">${req.flash.msg}</div>` : ''}
-      <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
+      <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" value="${prefill}" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
       <button class="btn primary block" type="submit" style="min-height:46px">Send code</button></form></div>`
   }));
 });
@@ -79,10 +84,12 @@ router.post('/verify', (req, res) => {
   db.run('UPDATE patient_otps SET attempts = attempts + 1 WHERE phone = ?', phone);
   if (!safeEqual(row.code_hash, hmac(`${phone}:${code}`))) fail();
   db.run('DELETE FROM patient_otps WHERE phone = ?', phone);
-  const first = db.get('SELECT clinic_id FROM patients WHERE phone = ? AND deleted_at IS NULL LIMIT 1', phone);
+  const first = db.get('SELECT name, clinic_id FROM patients WHERE phone = ? AND deleted_at IS NULL LIMIT 1', phone);
   if (!first) fail();
+  const clinic = D.getClinic(first.clinic_id);
   const s = createSession({ kind: 'patient', phone, clinicId: first.clinic_id });
   res.cookie(PATIENT_COOKIE, s.value, cookieOpts(s.maxAgeSec));
+  res.cookie('sv_last_patient', JSON.stringify({ name: first.name, phone, clinicId: first.clinic_id, clinicName: clinic?.name || '' }), { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/', maxAge: 365 * 86400e3 });
   audit({ clinicId: first.clinic_id, actorType: 'patient', actorId: phone, action: 'patient.login' });
   res.redirect('/p');
 });
@@ -90,7 +97,11 @@ router.post('/verify', (req, res) => {
 router.post('/logout', (req, res) => {
   destroySession(req.cookies[PATIENT_COOKIE]);
   res.clearCookie(PATIENT_COOKIE, { path: '/' });
-  res.redirect('/p/login?out=1');
+  res.redirect('/');
+});
+router.post('/forget', (_req, res) => {
+  res.clearCookie('sv_last_patient', { path: '/' });
+  res.redirect('/');
 });
 router.get('/offline', (req, res) => res.send(ptAuth({ title: 'Offline', body: html`<div class="panel stack"><h1>You are offline</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">Try again</a></div>` })));
 
@@ -169,15 +180,20 @@ router.get('/', (req, res) => {
   res.send(patientPage(req, {
     clinic, title: 'Home', tab: 'home',
     body: html`${whoSwitch(req, p, '/p')}<h1>${t('Hello')}, ${p.name.split(' ')[0]}</h1>
-      ${forms.length ? html`<section class="panel focus"><p class="label">${t('Forms to sign')}</p>${forms.map((f) => html`<div class="row between" style="margin-top:10px"><strong>${f.title}</strong><form method="post" action="/p/forms/${f.id}/open"><button class="btn primary" type="submit">${t('Read and sign')}</button></form></div>`)}</section>` : ''}
-      <section class="panel"><p class="label">${t('Next visit')}</p>${next ? html`<p class="big-time" style="margin-top:8px">${showDateTime(next.starts_at)}</p><p class="muted">${next.reason || 'Visit'} at ${clinic.name}</p><p class="small muted" style="margin-top:4px">${clinic.address || ''}</p>
-        <div class="row" style="margin-top:12px"><a class="btn" href="/p/appointments">${t('Change or cancel')}</a></div>` : html`<p style="margin-top:8px">${t('You have no upcoming visit.')}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></div>`}</section>
-      ${plans.map((tr) => { const doneN = tr.sittings.filter((s) => s.status === 'done').length; const nowIdx = tr.sittings.findIndex((s) => s.status !== 'done');
-        return html`<section class="panel"><p class="label">${t('Treatment plan')}</p><h2 style="margin-top:6px">${tr.name}</h2><p class="muted">${doneN} of ${tr.total_sittings} sittings done</p>
-          <ol class="plan-steps">${tr.sittings.map((s, i) => html`<li class="${s.status === 'done' ? 'done' : i === nowIdx ? 'now' : ''}"><span class="pip"></span><span><strong>Sitting ${s.seq}</strong> ${s.status === 'done' ? html`<span class="muted">· done</span>` : s.scheduled_at ? html`<br><span class="muted">${showDateTime(s.scheduled_at)}</span>` : html`<br><span class="muted">Date to be set by your dentist</span>`}</span></li>`)}</ol></section>`; })}
-      ${recall ? html`<section class="panel"><p class="label">${t('Routine care')}</p><h2 style="margin-top:6px">${recall.label}</h2><p class="muted">${recall.due_on <= localDate() ? 'Due now' : `Due ${showLocalDate(recall.due_on)}`}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">Book a time</a></div></section>` : ''}
-      <p style="margin-top:20px"><a class="btn quiet" href="${share}" target="_blank" rel="noopener noreferrer">Share the booking link on WhatsApp</a></p>
-      <p class="small muted" style="margin-top:12px">${clinic.name} · <a href="tel:${clinic.phone}">${clinic.phone}</a></p>`
+      <div class="pa-home-grid">
+        <div class="stack">
+          ${forms.length ? html`<section class="panel focus"><p class="label">${t('Forms to sign')}</p>${forms.map((f) => html`<div class="row between" style="margin-top:10px"><strong>${f.title}</strong><form method="post" action="/p/forms/${f.id}/open"><button class="btn primary" type="submit">${t('Read and sign')}</button></form></div>`)}</section>` : ''}
+          <section class="panel"><p class="label">${t('Next visit')}</p>${next ? html`<p class="big-time" style="margin-top:8px">${showDateTime(next.starts_at)}</p><p class="muted">${next.reason || 'Visit'} at ${clinic.name}</p><p class="small muted" style="margin-top:4px">${clinic.address || ''}</p>
+            <div class="row" style="margin-top:12px"><a class="btn" href="/p/appointments">${t('Change or cancel')}</a></div>` : html`<p style="margin-top:8px">${t('You have no upcoming visit.')}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></div>`}</section>
+        </div>
+        <div class="stack">
+          ${plans.map((tr) => { const doneN = tr.sittings.filter((s) => s.status === 'done').length; const nowIdx = tr.sittings.findIndex((s) => s.status !== 'done');
+            return html`<section class="panel"><p class="label">${t('Treatment plan')}</p><h2 style="margin-top:6px">${tr.name}</h2><p class="muted">${doneN} of ${tr.total_sittings} sittings done</p>
+              <ol class="plan-steps">${tr.sittings.map((s, i) => html`<li class="${s.status === 'done' ? 'done' : i === nowIdx ? 'now' : ''}"><span class="pip"></span><span><strong>Sitting ${s.seq}</strong> ${s.status === 'done' ? html`<span class="muted">· done</span>` : s.scheduled_at ? html`<br><span class="muted">${showDateTime(s.scheduled_at)}</span>` : html`<br><span class="muted">Date to be set by your dentist</span>`}</span></li>`)}</ol></section>`; })}
+          ${recall ? html`<section class="panel"><p class="label">${t('Routine care')}</p><h2 style="margin-top:6px">${recall.label}</h2><p class="muted">${recall.due_on <= localDate() ? 'Due now' : `Due ${showLocalDate(recall.due_on)}`}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">Book a time</a></div></section>` : ''}
+          <section class="panel stack"><p class="label">${clinic.name}</p><p class="small muted"><a href="tel:${clinic.phone}">${clinic.phone}</a></p><p><a class="btn quiet" href="${share}" target="_blank" rel="noopener noreferrer">Share the booking link on WhatsApp</a></p></section>
+        </div>
+      </div>`
   }));
 });
 

@@ -3,12 +3,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from '../src/config.js';
 import * as mw from '../src/middleware.js';
+import { html } from '../src/lib/html.js';
+import * as D from '../src/domain.js';
+import { greetingPage, clinicLogo, langToggle } from '../src/views/layout.js';
 import { router as patientRouter } from '../src/routes/patient.js';
 import { router as publicRouter } from '../src/routes/public.js';
 import { router as entryRouter } from '../src/routes/entry.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const rootPublic = path.join(here, '..', 'public');
+const hello = () => { const h = new Date(Date.now() + 330 * 60e3).getUTCHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const todayLabel = () => new Date(Date.now() + 330 * 60e3).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const readLastPatient = (req) => { try { return req.cookies.sv_last_patient ? JSON.parse(req.cookies.sv_last_patient) : null; } catch { return null; } };
 
 export function createPatientApp() {
   const app = express();
@@ -33,7 +39,70 @@ export function createPatientApp() {
   app.use(mw.loadPatient);
   app.use(mw.language);
 
-  app.get('/', (req, res) => res.redirect(req.patientSession ? '/p' : '/p/login'));
+  app.get('/', (req, res) => {
+    if (req.patientSession) return res.redirect('/p');
+    const t = req.t;
+    const last = readLastPatient(req);
+    const clinic = last?.clinicId ? D.getClinic(last.clinicId) : null;
+    const first = last?.name ? last.name.split(' ')[0] : '';
+    const greetTitle = last ? `${t(hello())}, ${first}` : `${t(hello())}`;
+    const clinicLabel = clinic ? clinic.name : (last?.clinicName || 'Patient Portal');
+    res.send(greetingPage({
+      title: clinic ? `${clinic.name} · Patient Portal` : 'Svastha One · Patient Portal',
+      lang: req.lang,
+      clinic,
+      body: html`<div class="greet-shell" data-entry-greet data-greet-title="${greetTitle}" data-greet-clinic="${clinicLabel}" data-greet-fresh="0">
+        <header class="greet-topbar">
+          <div class="greet-brand-wrap">
+            <a class="brand" href="/">Svastha One</a>
+            <span class="greet-city">${clinic ? clinic.name : 'Patient Portal'}</span>
+          </div>
+          <div class="greet-top-actions">${langToggle(req.lang, '/')}</div>
+        </header>
+        <main id="main" class="greet-main">
+          <div class="greet-hero">
+            <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>${todayLabel()}</span>
+            <div class="greet-identity">
+              ${clinic?.logo_path ? clinicLogo(clinic, 'greet-logo') : html`<div class="greet-monogram" aria-hidden="true">S1</div>`}
+              <div>
+                <p class="greet-hello">${t(hello())}${clinic ? ` · ${clinic.name}` : ''}</p>
+                <h1>${last ? first : 'Your Dental Care Portal'}</h1>
+              </div>
+            </div>
+            <p class="lede">${last
+              ? html`View your visits, 3D tooth chart, prescriptions, lab reports and consent forms.`
+              : 'Sign in with your mobile number to view your visits, 3D tooth chart, prescriptions, lab reports and consent forms.'}</p>
+            <div class="greet-actions">
+              ${last
+                ? html`<a class="btn primary big" href="/p/login?phone=${encodeURIComponent(last.phone)}" autofocus>Continue as ${first} →</a>
+                    <a class="btn quiet big" href="/p/login?switch=1">Use a different number</a>
+                    <form method="post" action="/p/forget" class="inline-form"><button class="btn sm quiet" type="submit">Not you?</button></form>`
+                : html`<a class="btn primary big" href="/p/login" autofocus>${t('Patient sign in')} →</a>`}
+            </div>
+          </div>
+          <aside class="greet-card" aria-label="What is inside">
+            <div class="greet-card-head">
+              <span class="label">Inside your portal</span>
+              <span class="small muted">OTP sign-in</span>
+            </div>
+            <dl class="greet-info-list">
+              <div><dt>Visits &amp; treatment plan</dt><dd>Upcoming sittings</dd></div>
+              <div><dt>My Teeth (3D)</dt><dd>Interactive chart</dd></div>
+              <div><dt>Records &amp; PDFs</dt><dd>Rx, lab &amp; consents</dd></div>
+            </dl>
+            <div class="greet-card-foot">
+              <span class="small muted">No password needed — 6-digit WhatsApp code.</span>
+              <a class="btn sm" href="/p/login">Sign in →</a>
+            </div>
+          </aside>
+        </main>
+        <footer class="greet-foot">
+          <span>Svastha One · Patient Portal</span>
+          <span class="greet-foot-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>
+        </footer>
+      </div>`
+    }));
+  });
   app.use('/p', patientRouter);
   app.use('/', entryRouter);
   app.use('/', publicRouter);
