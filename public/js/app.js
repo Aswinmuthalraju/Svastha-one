@@ -7,6 +7,11 @@
   // Selects that submit their form when changed (clinic switcher)
   $$('[data-autosubmit]').forEach(function (el) { el.addEventListener('change', function () { el.form.submit(); }); });
 
+  // Close mobile topbar menu on Escape
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') $$('.topbar details[open]').forEach(function (d) { d.open = false; });
+  });
+
   // Confirm before destructive actions
   document.addEventListener('submit', function (e) {
     var msg = e.target.getAttribute && e.target.getAttribute('data-confirm');

@@ -79,7 +79,7 @@ function ownerView(req, ctx, setupBox = '') {
     </div>
     <div class="role-split">
       <div class="stack">${schedule(req, appts)}</div>
-      <aside class="stack" style="margin-top:32px">${healthCard}${setupBox}</aside>
+      <aside class="stack">${healthCard}${setupBox}</aside>
     </div>`;
 }
 
@@ -95,7 +95,7 @@ function dentistView(req, ctx) {
   return html`${flags.length ? html`<section style="margin-bottom:16px"><header class="label" style="margin-bottom:8px">Post-op flags: reported pain or swelling</header>${callCards(flags)}</section>` : ''}
     <div class="role-split">
       <div class="stack">${schedule(req, appts, { chairside: true })}</div>
-      <aside class="stack" style="margin-top:32px">
+      <aside class="stack">
         ${drafts ? html`<div class="callout info"><strong>${drafts} education article${drafts > 1 ? 's' : ''} awaiting approval.</strong> <a href="/app/content">Review in Education</a>.</div>` : ''}
         <section class="panel stack"><header class="label">Lab results and re-collections</header>
           ${results.length || rejected.length ? html`<ul class="list">${rejected.map((o) => html`<li><span><a href="/app/lab/${o.id}">${o.order_code}</a> ${o.pname}<br><span class="small muted">${o.reject_reason}</span></span>${chip('Re-collect needed', 'alert')}</li>`)}${results.map((o) => html`<li><span><a href="/app/lab/${o.id}">${o.order_code}</a> ${o.pname}<br><span class="small muted">${o.test_type} · ${showDateTime(o.completed_at)}</span></span>${chip('Ready', 'ok')}</li>`)}</ul>` : empty('Nothing new', 'Completed lab work from the last 3 days appears here.')}</section>

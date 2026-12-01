@@ -467,6 +467,8 @@ dl.kv.totals { justify-content: end; grid-template-columns: max-content max-cont
   .btn.sm { min-height: 40px; }
   .stat { flex-basis: 45%; }
   .stat b { font-size: 24px; }
+  dl.kv { grid-template-columns: 1fr; gap: 2px 0; }
+  dl.kv dd { margin-bottom: 8px; }
 }
 /* tablets: icon rail */
 @media (min-width: 768px) and (max-width: 1099px) {
@@ -483,15 +485,24 @@ dl.kv.totals { justify-content: end; grid-template-columns: max-content max-cont
   .who-am-i { justify-items: center; }
   .main { padding: 24px 20px 80px; }
   .two-col { grid-template-columns: 1fr 1fr; }
+  .queue { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* below the rail the top bar returns; the clinic switcher lives in its menu */
-@media (max-width: 767px) { .topbar .role-chip { font-size: 10px; } .topbar .brand span { display: none; } .topbar .brand::after { content: "Svastha"; } }
+@media (max-width: 767px) {
+  .topbar .brand { min-width: 0; overflow: hidden; }
+  .topbar .role-chip { font-size: 10px; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .brand span { display: none; }
+  .topbar .brand::after { content: "Svastha"; }
+}
 /* large screens: fill full viewport width with zero dead space */
 @media (min-width: 1600px) {
   .app { grid-template-columns: 260px minmax(0, 1fr); }
   .main { max-width: none; padding: 36px 48px 96px; }
   body.staff { font-size: 16px; }
   .auth-card.wide { width: min(860px, 100%); }
+}
+@media (min-width: 2560px) {
+  .app { max-width: 2400px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
 
 .stats { display: flex; flex-wrap: wrap; }
@@ -545,7 +556,7 @@ body.qdragging { cursor: grabbing; }
   display: grid;
   justify-items: center;
   gap: 16px;
-  padding: 40px 28px;
+  padding: 32px 20px;
   border-radius: 16px;
   background: rgba(248, 250, 250, 0.78);
   border: 1px solid rgba(197, 209, 214, 0.85);
@@ -558,7 +569,7 @@ body.qdragging { cursor: grabbing; }
   opacity: 0;
 }
 .greet-overlay-clinic { font-family: var(--f-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.greet-overlay-title { font-family: var(--f-display); font-size: clamp(36px, 5.8vw, 64px); font-weight: 600; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); }
+.greet-overlay-title { font-family: var(--f-display); font-size: clamp(28px, 5.5vw, 60px); font-weight: 600; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); }
 .greet-overlay-sub {
   font-size: 17px; color: var(--muted);
   opacity: 0; transform: translateY(8px);
@@ -639,7 +650,8 @@ body.greet-page {
   background: rgba(255, 255, 255, 0.85); border: 1px solid var(--line);
   font-size: 13px; font-weight: 700; color: var(--ink);
 }
-.greet-identity { display: flex; align-items: center; gap: 18px; }
+.greet-identity { display: flex; align-items: center; gap: 18px; max-width: 100%; }
+.greet-identity > div { min-width: 0; }
 .greet-logo { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: #fff; border: 1px solid var(--line); padding: 6px; flex: none; }
 .greet-monogram {
   width: 64px; height: 64px; border-radius: 12px; flex: none;
@@ -648,7 +660,7 @@ body.greet-page {
   font-family: var(--f-display); font-weight: 700; font-size: 22px; letter-spacing: -0.02em;
 }
 .greet-hello { font-family: var(--f-mono); font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
-.greet-hero h1 { font-size: clamp(30px, 4.2vw, 48px); letter-spacing: -0.025em; line-height: 1.08; color: var(--ink); }
+.greet-hero h1 { font-size: clamp(30px, 4.2vw, 48px); letter-spacing: -0.025em; line-height: 1.08; color: var(--ink); overflow-wrap: break-word; }
 .greet-hero .lede { font-size: 17px; color: var(--muted); max-width: 46ch; line-height: 1.5; }
 .greet-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
 .greet-card {
@@ -713,6 +725,7 @@ body.greet-page {
 }
 @media (min-width: 1180px) {
   .role-split { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr); gap: 28px; }
+  .role-split > aside { margin-top: 32px; }
 }
 .lab-grid {
   display: grid;

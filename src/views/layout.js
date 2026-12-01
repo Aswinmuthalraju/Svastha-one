@@ -39,12 +39,12 @@ const P = {
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
 
-const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=6">';
+const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=7">';
 const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">';
 const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#EBF0F1">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
 
 export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
-  return '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=4" defer></script>') : ''}</body></html>`;
+  return '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=5" defer></script>') : ''}</body></html>`;
 }
 
 export { planAllows };
@@ -166,7 +166,7 @@ export function patientPage(req, { title, body, tab = '', clinic = null }) {
   const topNav = html`<nav class="pa-top-nav" aria-label="Main navigation">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`;
   return document_({
     title: `${title} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
-    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=2"><meta name="apple-mobile-web-app-capable" content="yes">',
+    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=3"><meta name="apple-mobile-web-app-capable" content="yes">',
     body: html`<div class="pa"><header class="pa-head"><a class="brand" href="/p">${clinic ? clinicLogo(clinic, 'logo sm') : ''}<span>${req.patientClinic?.name || 'Svastha One'}</span></a>${topNav}${req.patientClinics?.length > 1
       ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">Clinic</label><select id="pc" name="clinicId" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
       : ''}</header>

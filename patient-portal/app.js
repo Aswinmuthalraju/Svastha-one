@@ -103,9 +103,11 @@ export function createPatientApp() {
       </div>`
     }));
   });
+  app.use((req, _res, next) => { req.isPatientPortal = true; next(); });
   app.use('/p', patientRouter);
-  app.use('/', entryRouter);
-  app.use('/', publicRouter);
+  app.post('/lang', entryRouter);
+  app.get('/logo/:id', entryRouter);
+  app.get(['/privacy', '/terms', '/healthz', '/files/:id'], publicRouter);
 
   app.use(mw.notFound);
   app.use(mw.errorHandler);

@@ -272,7 +272,7 @@ Demo data created. Every password is ${PASSWORD}
 const title = { 1: 'Set 1: Kaveri (Core, one branch, non-dentist owner)', 2: 'Set 2: Sunrise (Retain, two branches, dentist owner, lab)', 3: 'Set 3: Metro Smile (Retain, three branches, lab)' };
 for (const s of [1, 2, 3]) { console.log(`\n  ${title[s]}`); for (const [, role, email] of logins.filter((l) => l[0] === s)) console.log(`    ${role.padEnd(11)} ${email}`); }
 console.log(`
-  Patient app     http://localhost:${config.port}/p/login   (phone ${patient.phone.slice(3)} is ${patient.name})
+  Patient app     ${config.patientPortalUrl}/p/login   (phone ${patient.phone.slice(3)} is ${patient.name})
   Clinic site     http://localhost:${config.port}/c/sunrise-dental
   Online booking  http://localhost:${config.port}/c/sunrise-dental/book
 `);

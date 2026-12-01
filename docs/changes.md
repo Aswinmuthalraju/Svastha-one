@@ -77,3 +77,5 @@
 | `test/http.test.js` | Modified | Verified clinic/patient separation + patient OTP flows |
 | `test/odontogram-billing-rx.test.js` | Modified | Verified patient 3D teeth + Rx PDF against `createPatientApp()` |
 | `docs/*` | Added | `svastha-one-blueprint.md`, `svastha-one-implementation-plan.md`, `changes.md`, `testing.md` |
+| `README.md` | Modified | Updated for standalone Patient Portal (`3001`) and 3D Odontogram |
+| `src/routes/public.js`, `scripts/seed.js`, `src/lib/i18n.js` | Modified | Cross-portal link fixes, Patient Portal legal nav isolation, Tamil `My Teeth` key |

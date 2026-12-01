@@ -14,17 +14,19 @@ import { LANGS } from '../lib/templates.js';
 
 export const router = Router();
 
-const nav = html`<header class="pub-head"><a class="brand" href="/">Svastha One</a><nav aria-label="Site"><a href="/login">Staff sign in</a></nav></header>`;
+const legalNav = (req) => (req.isPatientPortal
+  ? html`<header class="pub-head"><a class="brand" href="/">Svastha One</a><nav aria-label="Site"><a href="/p/login">Patient sign in</a></nav></header>`
+  : html`<header class="pub-head"><a class="brand" href="/">Svastha One</a><nav aria-label="Site"><a href="/login">Staff sign in</a></nav></header>`);
 
 /* ---------- legal pages ---------- */
-const legalPage = (title, body) => publicPage({ title: `${title} · Svastha One`, nav, body: html`<article class="prose"><h1 style="font-size:34px">${title}</h1><div class="callout" style="margin-top:14px">Working draft. This text has not been reviewed by a lawyer and must be before launch.</div>${body}</article>` });
-router.get('/privacy', (req, res) => res.send(legalPage('Privacy notice', html`
+const legalPage = (req, title, body) => publicPage({ title: `${title} · Svastha One`, nav: legalNav(req), body: html`<article class="prose"><h1 style="font-size:34px">${title}</h1><div class="callout" style="margin-top:14px">Working draft. This text has not been reviewed by a lawyer and must be before launch.</div>${body}</article>` });
+router.get('/privacy', (req, res) => res.send(legalPage(req, 'Privacy notice', html`
   <h2>Who is responsible</h2><p>Each dental clinic decides why and how your information is used. Svastha One processes it on the clinic's behalf, only to run reminders, bookings and your patient records.</p>
   <h2>What we hold</h2><p>Your name, mobile number, language, appointments, treatment plan, prescriptions and reports your clinic shares, and a log of the messages we send you.</p>
   <h2>WhatsApp messages</h2><p>We message you only if you agreed. Messages are about your care: reminders, confirmations and follow-ups. Reply STOP at any time to stop them.</p>
   <h2>Your choices</h2><p>In the patient app you can see and download your data, withdraw WhatsApp consent and ask for your data to be deleted. Some records may have to be kept by the clinic for a period set by law.</p>
   <h2>Security</h2><p>Data is encrypted in transit, uploaded files are encrypted at rest, access is limited by role, and views and changes of records are logged.</p><h2>Children</h2><p>For a patient under 18, a parent or guardian gives consent.</p>`)));
-router.get('/terms', (req, res) => res.send(legalPage('Terms of service', html`
+router.get('/terms', (req, res) => res.send(legalPage(req, 'Terms of service', html`
   <h2>The service</h2><p>Svastha One provides appointment, reminder, recall and records tools to dental clinics for a flat monthly fee. We take no commission on patients, bookings or leads.</p>
   <h2>Clinical responsibility</h2><p>Svastha One is software. It does not diagnose or treat. Post-op check-in replies are operational alerts for the clinic's team, not clinical monitoring. The clinic is responsible for its clinical decisions and for responding to alerts.</p>
   <h2>Content and advertising</h2><p>The compliance checks help clinics stay within the published guidelines. They are not legal advice and do not guarantee compliance. The clinic is responsible for what it publishes.</p>
@@ -135,7 +137,7 @@ router.get('/c/:slug/booked', (req, res) => {
     clinic: c, title: `Booked · ${c.name}`,
     nav: html`<header class="pub-head"><span style="font:700 20px var(--f-display)">${c.name}</span></header>`,
     body: html`<div style="max-width:560px;margin:40px auto 0" class="stack"><h1 style="font-size:34px">You are booked.</h1>${Number.isNaN(new Date(t).getTime()) ? '' : html`<p class="big-time" style="font:600 26px var(--f-display)">${showDateTime(t)}</p>`}
-      <p>${c.name}${c.address ? `, ${c.address}` : ''}</p><p class="muted">If you agreed to WhatsApp messages you will get a confirmation and a reminder. To see or change your visit, open <a href="/p">your patient app</a> and sign in with your mobile number.</p></div>`
+      <p>${c.name}${c.address ? `, ${c.address}` : ''}</p><p class="muted">If you agreed to WhatsApp messages you will get a confirmation and a reminder. To see or change your visit, open <a href="${config.patientPortalUrl}/p">your patient app</a> and sign in with your mobile number.</p></div>`
   }));
 });
 
