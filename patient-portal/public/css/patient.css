@@ -191,6 +191,20 @@ body.patient .pa-pop-item {
   font-weight: 500;
 }
 
+body.patient .pa-pop-item svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--pt-muted);
+}
+  border-radius: 14px;
+  background: var(--pt-bg);
+  color: var(--pt-ink);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
 body.patient .pa-pop-item:hover {
   background: var(--pt-sand-soft);
 }
@@ -781,6 +795,139 @@ body.greet-page .btn.primary {
 body.patient .btn.quiet,
 body.patient .btn {
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+body.patient .btn.sm {
+  padding: 7px 12px;
+  font-size: 0.78rem;
+}
+
+body.patient .btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  body.patient .pa-list-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  body.patient .pa-row-left {
+    flex: 1 1 100%;
+  }
+  body.patient .pa-row-right {
+    width: 100%;
+    padding-left: 50px;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  body.patient .pa-banner-lavender {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  body.patient .pa-activity-card,
+  body.patient .panel {
+    padding: 14px;
+  }
+}
+
+/* ---------- Treatment Plan Redesign ---------- */
+body.patient .pa-plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.patient .pa-plan-head h2 {
+  margin: 4px 0 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+body.patient .pa-plan-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--pt-sand-soft);
+  overflow: hidden;
+  margin: 12px 0;
+}
+
+body.patient .pa-plan-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pt-ink);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.patient .pa-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.patient .pa-plan-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--pt-bg);
+}
+
+body.patient .pa-plan-step.is-now {
+  background: #ECEEFE;
+}
+
+body.patient .pa-plan-step-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+body.patient .pa-plan-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--pt-sand);
+  color: var(--pt-ink);
+  display: grid;
+  place-items: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+body.patient .pa-plan-step.is-done .pa-plan-badge {
+  background: #DDF3E8;
+  color: #16653E;
+}
+
+body.patient .pa-plan-step.is-now .pa-plan-badge {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+}
+
+body.patient .pa-plan-step-info strong {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+body.patient .pa-plan-step-info small {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--pt-muted);
 }
 
 body.patient .seg {
