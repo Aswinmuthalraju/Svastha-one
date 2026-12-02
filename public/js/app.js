@@ -7,11 +7,6 @@
   // Selects that submit their form when changed (clinic switcher)
   $$('[data-autosubmit]').forEach(function (el) { el.addEventListener('change', function () { el.form.submit(); }); });
 
-  // Close mobile topbar menu on Escape
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') $$('.topbar details[open]').forEach(function (d) { d.open = false; });
-  });
-
   // Confirm before destructive actions
   document.addEventListener('submit', function (e) {
     var msg = e.target.getAttribute && e.target.getAttribute('data-confirm');
@@ -461,19 +456,21 @@
     if (closeBtn) closeBtn.addEventListener('click', function () { pop.hidden = true; });
   });
 
-  // Interactive SVG Spline Chart Hover Tooltip + Line Draw-In
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Interactive SVG Spline Chart Hover Tooltip + Line Draw-In Animation
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   $$('[data-spline-chart]').forEach(function (chart) {
-    var tip = chart.querySelector('[data-chart-tip]');
-    if (!reduceMotion) {
-      $$('.b-svg path', chart).forEach(function (p, i) {
-        if (!p.getTotalLength) return;
-        var len = Math.ceil(p.getTotalLength());
-        p.style.strokeDasharray = String(len);
-        p.style.strokeDashoffset = String(len);
-        p.style.animation = 'drawLine 720ms cubic-bezier(0.16, 1, 0.3, 1) ' + (i * 90) + 'ms forwards';
+    if (!reducedMotion) {
+      $$('.b-svg path', chart).forEach(function (path) {
+        if (!path.getTotalLength) return;
+        var len = path.getTotalLength();
+        path.style.strokeDasharray = String(len);
+        path.style.strokeDashoffset = String(len);
+        path.getBoundingClientRect();
+        path.style.transition = 'stroke-dashoffset 750ms cubic-bezier(0.16, 1, 0.3, 1)';
+        path.style.strokeDashoffset = '0';
       });
     }
+    var tip = chart.querySelector('[data-chart-tip]');
     if (!tip) return;
     $$('[data-pt-label]', chart).forEach(function (pt) {
       pt.addEventListener('mouseenter', function () {
@@ -485,22 +482,22 @@
     });
   });
 
-  // Smooth KPI number count-up
-  if (!reduceMotion && window.requestAnimationFrame) {
+  // KPI Number Count-Up Animation
+  if (!reducedMotion) {
     $$('.b-kpi-val').forEach(function (el) {
-      var rawText = (el.textContent || '').trim();
-      var m = rawText.match(/^([^\d\-]*)([\d,]+)(.*)$/);
+      var raw = el.textContent.trim();
+      var m = /^([^\d\-]*)([\d,]+)(.*)$/.exec(raw);
       if (!m) return;
-      var target = Number(m[2].replace(/,/g, ''));
-      if (!Number.isFinite(target) || target === 0) return;
-      var prefix = m[1], suffix = m[3], start = performance.now(), dur = 450;
+      var prefix = m[1], target = Number(m[2].replace(/,/g, '')), suffix = m[3];
+      if (!target || target <= 0) return;
       var fmt = new Intl.NumberFormat('en-IN');
+      var start = performance.now();
+      var dur = 480;
       function step(now) {
         var p = Math.min(1, (now - start) / dur);
         var eased = 1 - Math.pow(1 - p, 3);
         el.textContent = prefix + fmt.format(Math.round(target * eased)) + suffix;
         if (p < 1) requestAnimationFrame(step);
-        else el.textContent = rawText;
       }
       requestAnimationFrame(step);
     });
