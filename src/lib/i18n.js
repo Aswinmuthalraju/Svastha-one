@@ -52,7 +52,7 @@ export const TA = {
   'New appointment': 'புதிய சந்திப்பு', 'Find patient': 'நோயாளியைத் தேடு', 'Add a patient': 'நோயாளியைச் சேர்', 'Add patient': 'நோயாளியைச் சேர்',
   Search: 'தேடு', Save: 'சேமி', Cancel: 'ரத்து செய்', Arrived: 'வந்துவிட்டார்', 'Start consult': 'ஆலோசனை தொடங்கு',
   Finish: 'முடி', 'Finish visit': 'வருகையை முடி', 'No-show': 'வரவில்லை', Call: 'அழை', Reached: 'பேசினேன்', 'No answer': 'பதில் இல்லை',
-  Close: 'மூடு', Schedule: 'அட்டவணை', Overview: 'மேலோட்டம்', Records: 'பதிவுகள்', 'Tooth chart': 'பல் வரைபடம்', Consent: 'ஒப்புதல்',
+  Close: 'மூடு', Schedule: 'அட்டவணை', Overview: 'மேலோட்டம்', Records: 'பதிவுகள்', 'Notes & Rx': 'குறிப்புகள் & மருந்துகள்', 'Today\'s patients': 'இன்றைய நோயாளிகள்', 'Tooth chart': 'பல் வரைபடம்', Consent: 'ஒப்புதல்',
   Bills: 'பில்கள்', Timeline: 'காலவரிசை', Edit: 'திருத்து', Delete: 'நீக்கு', Print: 'அச்சிடு', 'Print PDF': 'PDF அச்சிடு',
   Time: 'நேரம்', Patient: 'நோயாளி', Reason: 'காரணம்', 'Clinical context': 'மருத்துவ விவரம்', Status: 'நிலை',
   Name: 'பெயர்', Phone: 'தொலைபேசி', Role: 'பங்கு', Actions: 'செயல்கள்', Date: 'தேதி', Amount: 'தொகை', Total: 'மொத்தம்',
@@ -237,7 +237,28 @@ export const TA = {
   "Let\u2019s set up your workspace": 'உங்கள் பணித்தளத்தை அமைப்போம்',
   "Let\u2019s configure your clinic workspace": 'உங்கள் மருத்துவமனை பணித்தளத்தை அமைப்போம்',
   'Welcome back, ': 'மீண்டும் வருக, ',
-  'Welcome to ': 'வரவேற்கிறோம், '
+  'Welcome to ': 'வரவேற்கிறோம், ',
+
+  // simplification pass
+  'Calendar and clinic performance': 'நாட்காட்டி மற்றும் மருத்துவமனை செயல்திறன்',
+  'patients today': 'இன்றைய நோயாளிகள்',
+  'done': 'முடிந்தது',
+  'waiting': 'காத்திருப்பவர்',
+  'post-op flags': 'அறுவை பின் எச்சரிக்கைகள்',
+  'lab re-collect': 'மாதிரி மீண்டும் தேவை',
+  'booked today': 'இன்று பதிவானவை',
+  'in consult': 'ஆலோசனையில்',
+  'to call': 'அழைக்க வேண்டியவை',
+  'without WhatsApp consent': 'வாட்ஸ்அப் ஒப்புதல் இல்லாதவர்',
+  'Open patient': 'நோயாளியைத் திற',
+  'Add note': 'குறிப்பு சேர்',
+  'Prescription': 'மருந்துச் சீட்டு',
+  'Visit in progress': 'வருகை நடைபெறுகிறது',
+  'Waiting at reception': 'வரவேற்பில் காத்திருக்கிறார்',
+  'Visits & notes': 'வருகைகள் & குறிப்புகள்',
+  'Dental chart': 'பல் வரைபடம்',
+  'Consent & forms': 'ஒப்புதல் & படிவங்கள்',
+  'Today\'s queue': 'இன்றைய வரிசை',
 };
 
 const CLIENT_KEYS = [

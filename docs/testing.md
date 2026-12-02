@@ -165,3 +165,7 @@ Open **two terminals**:
    - Toggle WhatsApp consent, switch UI language (`EN | தமிழ்`), download JSON data export (`/p/export.json`), and submit a data deletion request (verify it routes to Owner approval → Admin erasure on `3000`).
 8. **Sign Out & Quick Resume:**
    - Sign out → lands on `http://localhost:3001/` greeting the patient by first name with **"Continue as [Name] →"** and **"Not you?"**.
+
+## Automated browser audit (headless)
+
+Beyond `npm test`, a Playwright script (kept outside the repo) signs in as owner-dentist, dentist, receptionist, admin and lab, opens every navigation page at 1440, 1024 and 390 px, and fails on JS errors, HTTP errors, missing headings and horizontal overflow. It also checks EN → தமிழ் → EN leaves no Tamil UI text behind (patient-entered data such as a patient's language is expected to stay) and runs the doctor flow: Today → Start consult → note → prescription → Finish visit.

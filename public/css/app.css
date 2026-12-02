@@ -919,6 +919,7 @@ body.d-app-body {
 }
 @media (min-width: 1200px) {
   .d-shell { grid-template-columns: 320px minmax(0, 1fr); }
+  .d-shell.d-shell--wide { grid-template-columns: minmax(0, 1fr); }
 }
 .d-rail-toggle {
   display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
@@ -926,7 +927,10 @@ body.d-app-body {
   font: 700 13px var(--f-body); color: #111413; cursor: pointer;
 }
 .d-rail-toggle svg { width: 15px; height: 15px; }
-@media (min-width: 1200px) { .d-rail-toggle { display: none; } }
+@media (min-width: 1200px) {
+  .d-rail-toggle { display: none; }
+  .d-rail-toggle.d-rail-toggle--always { display: inline-flex; }
+}
 
 .d-rail {
   padding: 20px 16px 28px;
@@ -950,6 +954,25 @@ body.d-app-body {
   }
   body.rail-open .d-rail { transform: translateX(0); }
   body.rail-open .d-rail-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 65;
+    background: rgba(17, 20, 19, 0.22);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+}
+@media (min-width: 1200px) {
+  .d-shell--wide .d-rail {
+    position: fixed; left: 0; top: 63px; bottom: 0; width: 330px; z-index: 70;
+    background: rgba(246, 248, 247, 0.94);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+    box-shadow: 12px 0 36px rgba(17, 20, 19, 0.14);
+    transform: translateX(-105%);
+    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-y: auto;
+  }
+  body.rail-open .d-shell--wide .d-rail { transform: translateX(0); }
+  body.rail-open .d-shell--wide .d-rail-backdrop {
     display: block; position: fixed; inset: 0; z-index: 65;
     background: rgba(17, 20, 19, 0.22);
     -webkit-backdrop-filter: blur(4px);
@@ -1035,6 +1058,8 @@ body.d-app-body .tabs {
 }
 body.d-app-body .tabs a { border-radius: 999px; padding: 7px 14px; border: 0; font-size: 13.5px; }
 body.d-app-body .tabs a[aria-current="page"] { background: #FFFFFF; color: #111413; box-shadow: 0 2px 8px rgba(17, 20, 19, 0.06); }
+body.d-app-body .tabs.subnav { margin-bottom: 16px; }
+body.d-app-body .tabs.subnav + .tabs.subnav { margin-left: 8px; }
 body.d-app-body .qdialog::backdrop { background: rgba(17, 20, 19, 0.25); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
 /* Bento KPI Strip */
@@ -1151,7 +1176,7 @@ body.d-app-body .qdialog::backdrop { background: rgba(17, 20, 19, 0.25); -webkit
 @media (max-width: 767px) {
   .d-header { padding: 10px 14px; }
   .d-main { padding: 16px 14px 48px; }
-  .d-clinic-pill, .d-header-right .lang-toggle { display: none; }
+  .d-clinic-pill, .d-header-right > .lang-toggle { display: none; }
 }
 
 /* Unified DentRa Inner Section Primitives (Tables, Chips, Callouts, Lists, Kanban, Inputs) */
@@ -1308,3 +1333,39 @@ body.d-app-body tbody tr {
     animation: none; transition: none;
   }
 }
+
+/* ---------- Simplification pass: calmer Today, quiet secondary tabs, current-visit banner ---------- */
+.glance { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 18px; padding: 0; }
+.glance li { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.82); border: 1px solid rgba(17, 20, 19, 0.08); font-size: 13.5px; color: var(--muted); }
+.glance li b { font: 700 17px var(--f-mono); color: #111413; }
+.glance li.hot { background: #FFF4E5; border-color: #F5D9A8; }
+.glance li.hot b { color: #9A5A00; }
+.more-insights { margin-top: 20px; }
+.more-insights > summary { font-weight: 700; cursor: pointer; }
+body.d-app-body .tabs.minor { background: transparent; border-bottom: 1px solid rgba(17, 20, 19, 0.1); border-radius: 0; padding: 0; gap: 4px; }
+body.d-app-body .tabs.minor a { border-radius: 0; padding: 8px 12px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; margin-bottom: -1px; }
+body.d-app-body .tabs.minor a[aria-current="page"] { background: transparent; box-shadow: none; color: #111413; border-bottom-color: #111413; }
+.visit-banner { margin-bottom: 18px; }
+.d-header-right .d-circle-btn[data-rail-toggle] { cursor: pointer; }
+@media (max-width: 1199px) { .d-header { padding: 10px 14px; } }
+.d-clinic-pill, .d-clinic-switch select { max-width: 190px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.d-header-left { flex: 0 1 auto; }
+@media (min-width: 1020px) and (max-width: 1500px) {
+  .d-header { gap: 8px; padding: 10px 16px; }
+  .d-pill-track > a { padding: 7px 10px; font-size: 13px; }
+  .d-user-btn .role-chip span { display: none; }
+  .d-user-btn .role-chip::before { content: attr(data-short); font: 700 11px var(--f-mono); }
+}
+@media (max-width: 1019px) {
+  .d-header-left .d-clinic-pill, .d-header-left .d-clinic-switch { display: none; }
+  .d-user-btn .role-chip { display: none; }
+  .d-user-btn { padding: 3px; }
+  .d-header-right { gap: 6px; }
+}
+/* mobile: never let a wide child stretch the page; keep the language switch reachable in the menu */
+.d-shell { grid-template-columns: minmax(0, 1fr); }
+.d-main { min-width: 0; }
+.d-mobile-drawer .lang-toggle { display: inline-flex; margin: 4px 0 10px; }
+.d-main .stack, .d-main .stack > *, .d-main .panel, .d-main .section, .d-main .form-grid > * { min-width: 0; max-width: 100%; }
+.d-main select, .d-main input:not([type=checkbox]):not([type=radio]), .d-main textarea { max-width: 100%; }
+.d-main .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }

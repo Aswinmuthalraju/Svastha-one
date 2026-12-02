@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, track, planAllows } from '../views/layout.js';
+import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, track, planAllows, reportsSubNav, dailySubNav } from '../views/layout.js';
 import { slotPicker, confirmForm, deleteControl } from '../views/components.js';
 import { localToIso, showDateTime, showDateYear, showLocalDate, nowIso } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
@@ -12,7 +12,8 @@ import { sendTemplate } from '../lib/whatsapp/index.js';
 import { noShowBadge } from './app-today.js';
 import { recordsTab, teethTab, labTab, consentTab } from './app-clinical.js';
 import { billingTab } from './app-billing.js';
-import { Router, by, back, loadPatient } from './util.js';
+import { Router, by, back, loadPatient, dayRange } from './util.js';
+import { localDate } from '../lib/dates.js';
 
 export const router = Router();
 
@@ -56,41 +57,63 @@ router.post('/patients', guard('patients'), async (req, res) => {
 
 /* ---------- patient record ---------- */
 const tabsFor = (req) => {
-  const { can, clinic } = req.staff;
-  return [['overview', 'Overview', true], ['treatments', 'Treatments', can('treatments')], ['records', 'Records', can('records_view')], ['teeth', 'Tooth chart', can('records_view')],
-    ['lab', 'Lab', can('lab_view')], ['consent', 'Consent', can('consent_view')], ['billing', 'Bills', can('billing')], ['timeline', 'Timeline', true]].filter((x) => x[2]);
+  const { can } = req.staff;
+  return [
+    ['overview', 'Overview', true],
+    ['records', 'Visits & notes', can('records_view')],
+    ['teeth', 'Dental chart', can('records_view')],
+    ['treatments', 'Treatment plan', can('treatments')],
+    ['rx', 'Prescriptions', can('records_view')],
+    ['lab', 'Lab', can('lab_view')],
+    ['consent', 'Consent & forms', can('consent_view')],
+    ['billing', 'Billing', can('billing')]
+  ].filter((x) => x[2]);
 };
 
 function overview(req, p) {
   const { clinic } = req.staff;
-  const appts = db.all('SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? ORDER BY starts_at DESC LIMIT 12', p.id, clinic.id);
+  const appts = db.all('SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? ORDER BY starts_at DESC LIMIT 10', p.id, clinic.id);
+  const activeTx = db.all("SELECT * FROM treatments WHERE patient_id = ? AND clinic_id = ? AND status = 'active' ORDER BY created_at DESC", p.id, clinic.id);
   const recalls = planAllows(clinic, 'retention') ? db.all("SELECT r.*, ru.label FROM recalls r JOIN recall_rules ru ON ru.id = r.rule_id WHERE r.patient_id = ? AND r.clinic_id = ? AND r.status != 'done' ORDER BY r.due_on", p.id, clinic.id) : [];
-  const msgs = db.all('SELECT * FROM messages WHERE patient_id = ? AND clinic_id = ? ORDER BY created_at DESC LIMIT 12', p.id, clinic.id).reverse();
+  const msgs = db.all('SELECT * FROM messages WHERE patient_id = ? AND clinic_id = ? ORDER BY created_at DESC LIMIT 8', p.id, clinic.id).reverse();
   const erasure = db.get("SELECT * FROM tasks WHERE clinic_id = ? AND patient_id = ? AND kind = 'erasure_request' AND resolved_at IS NULL", clinic.id, p.id);
   const confirm = req.staff.prefs.confirmSend ? raw('data-confirm="Send this WhatsApp message now?"') : '';
   return html`<div class="two-col">
-      <section><header class="label" style="margin-bottom:8px">Visits</header>
-        ${appts.length ? html`<ul class="list">${appts.map((a) => html`<li><span><strong>${showDateTime(a.starts_at)}</strong><br><span class="small muted">${a.reason || 'Visit'}${a.no_show_reason ? ` · ${a.no_show_reason}` : ''}</span></span><span class="row">${statusChip(a.status)}${deleteControl(req, 'appointment', a.id, 'this appointment')}</span></li>`)}</ul>` : empty('No visits yet', '')}
-        ${recalls.length ? html`<p class="label" style="margin:16px 0 8px">Recalls</p><ul class="list">${recalls.map((r) => html`<li><span>${r.label}<br><span class="small muted">Due ${showLocalDate(r.due_on)}</span></span>${statusChip(r.status)}</li>`)}</ul>` : ''}
-        ${planAllows(clinic, 'retention') ? html`<details class="panel" style="margin-top:12px"><summary>Schedule a post-op check-in</summary>
+      <section class="stack">
+        <div class="panel stack">
+          <div class="row between"><header class="label">Visits</header><a class="small" href="/app/appointments?book=1&patient=${p.id}#book">Book visit</a></div>
+          ${appts.length ? html`<ul class="list">${appts.map((a) => html`<li><span><strong>${showDateTime(a.starts_at)}</strong><br><span class="small muted">${a.reason || 'Visit'}${a.no_show_reason ? ` · ${a.no_show_reason}` : ''}</span></span><span class="row">${statusChip(a.status)}${deleteControl(req, 'appointment', a.id, 'this appointment')}</span></li>`)}</ul>` : empty('No visits yet', '')}
+        </div>
+        ${activeTx.length ? html`<div class="panel stack">
+          <div class="row between"><header class="label">Active treatments</header><a class="small" href="/app/patients/${p.id}?tab=treatments">Manage →</a></div>
+          <ul class="list">${activeTx.map((t) => html`<li><span><strong>${t.name}</strong><br><span class="small muted">${t.total_sittings} sittings · ${rupees(t.fee_per_sitting)}/sitting</span></span>${statusChip(t.status)}</li>`)}</ul>
+        </div>` : ''}
+        ${recalls.length ? html`<div class="panel stack"><header class="label">Recalls</header><ul class="list">${recalls.map((r) => html`<li><span>${r.label}<br><span class="small muted">Due ${showLocalDate(r.due_on)}</span></span>${statusChip(r.status)}</li>`)}</ul></div>` : ''}
+      </section>
+      <section class="stack">
+        <details class="panel"><summary>WhatsApp messages${msgs.length ? ` (${msgs.length})` : ''}</summary><div class="stack" style="margin-top:12px">
+          ${msgs.length ? html`<div class="thread panel">${msgs.map((m) => html`<div class="bub ${m.direction === 'out' ? 'out' : ''}">${m.body}<time>${showDateTime(m.created_at)} · ${m.status}</time></div>`)}</div>` : empty('No messages yet', 'Reminders sent to this patient show up here.')}
+          ${p.opt_in ? html`<form method="post" action="/app/patients/${p.id}/send-booking-link" ${confirm}><button class="btn sm" type="submit">${icon('chat')} Send booking link on WhatsApp</button></form>` : ''}
+        </div></details>
+        ${planAllows(clinic, 'retention') && req.staff.can('patients') ? html`<details class="panel"><summary>Schedule a post-op check-in</summary>
           <form method="post" action="/app/patients/${p.id}/postop" class="stack" style="margin-top:12px"><div class="field"><label for="pp">Procedure just done</label><input id="pp" name="procedure" placeholder="Extraction" required></div>
           <p class="hint">${clinic.postop_hours} hours from now the patient gets a WhatsApp check-in. A reply of 2 puts them on Call today. This is an alert for your team, not clinical monitoring.</p>
           <div><button class="btn" type="submit">Schedule check-in</button></div></form></details>` : ''}
-      </section>
-      <section><header class="label" style="margin-bottom:8px">Messages</header>
-        ${msgs.length ? html`<div class="thread panel">${msgs.map((m) => html`<div class="bub ${m.direction === 'out' ? 'out' : ''}">${m.body}<time>${showDateTime(m.created_at)} · ${m.status}</time></div>`)}</div>` : empty('No messages yet', 'Reminders sent to this patient show up here.')}
-        ${p.opt_in ? html`<form method="post" action="/app/patients/${p.id}/send-booking-link" style="margin-top:10px" ${confirm}><button class="btn sm" type="submit">${icon('chat')} Send booking link on WhatsApp</button></form>` : ''}
       </section></div>
-    <section class="section"><header><h2>Consent and data</h2></header>
-      <div class="panel stack"><div class="row between"><div><strong>WhatsApp messages</strong><div class="small muted">${p.opt_in ? `Opted in ${showDateYear(p.opt_in_at)}` : 'The patient has not agreed. Reminders will not be sent.'}</div></div>
-        <form method="post" action="/app/patients/${p.id}/optin"><input type="hidden" name="on" value="${p.opt_in ? '0' : '1'}"><button class="btn ${p.opt_in ? 'quiet' : 'primary'}" type="submit">${p.opt_in ? 'Withdraw consent' : 'Record consent'}</button></form></div>
+    <details class="panel" style="margin-top:20px"><summary>Full history (visits, treatments, records)</summary><div style="margin-top:14px">${timelineTab(req, p)}</div></details>
+    <details class="panel" style="margin-top:20px" ${erasure ? raw('open') : ''}><summary>Privacy, consent &amp; data ${erasure ? chip('Deletion requested', 'warn') : ''}</summary>
+      <div class="stack" style="margin-top:14px">
+        <div class="row between"><div><strong>WhatsApp messages</strong><div class="small muted">${p.opt_in ? `Opted in ${showDateYear(p.opt_in_at)}` : 'The patient has not agreed. Reminders will not be sent.'}</div></div>
+          <form method="post" action="/app/patients/${p.id}/optin"><input type="hidden" name="on" value="${p.opt_in ? '0' : '1'}"><button class="btn ${p.opt_in ? 'quiet' : 'primary'}" type="submit">${p.opt_in ? 'Withdraw consent' : 'Record consent'}</button></form></div>
         <div class="row"><a class="btn quiet" href="/app/patients/${p.id}/export.json">Download all data (JSON)</a></div>
         ${erasure ? html`<div class="callout">The patient asked for deletion. ${erasure.approved_at ? 'The owner approved it.' : 'Waiting for the owner to approve.'}
           ${!erasure.approved_at && req.staff.role === 'owner' ? html`<form method="post" action="/app/erasure/${erasure.id}/approve" style="margin-top:8px" data-confirm="Approve deleting this patient's data?"><button class="btn sm" type="submit">Approve deletion</button></form>` : ''}</div>` : ''}
         ${req.staff.can('delete') ? html`<details class="del"><summary class="btn sm danger">Erase patient data</summary><form method="post" action="/app/patients/${p.id}/erase" class="panel stack" data-confirm="Permanently erase ${p.name}'s personal data? This cannot be undone.">
           <p class="small">Removes name, phone, records, lab results and consent forms. Bills stay, without personal details.</p>
           <div class="field"><label for="er">Reason</label><input id="er" name="reason" required minlength="5" placeholder="Patient's deletion request"></div>
-          <div class="field"><label for="ec">Type the patient's name to confirm</label><input id="ec" name="confirmName" required autocomplete="off"></div><button class="btn sm danger" type="submit">Erase permanently</button></form></details>` : ''}</div></section>`;
+          <div class="field"><label for="ec">Type the patient's name to confirm</label><input id="ec" name="confirmName" required autocomplete="off"></div><button class="btn sm danger" type="submit">Erase permanently</button></form></details>` : ''}
+      </div>
+    </details>`;
 }
 
 function treatmentsTab(req, p) {
@@ -128,21 +151,35 @@ function timelineTab(req, p) {
   return items.length ? html`<ul class="list">${items.slice(0, 100).map((i) => html`<li><span><strong>${i.title}</strong><br><span class="small muted">${showDateTime(i.at)}${i.note ? ` · ${i.note}` : ''}</span></span><span class="row">${i.tag}${i.del || ''}</span></li>`)}</ul>` : empty('Nothing yet', 'Visits, no-shows, treatments and records appear here in order.');
 }
 
-const RENDER = { overview, treatments: treatmentsTab, records: recordsTab, teeth: teethTab, lab: labTab, consent: consentTab, billing: billingTab, timeline: timelineTab };
+const RENDER = { overview, treatments: treatmentsTab, records: (req, p) => recordsTab(req, p, 'notes'), rx: (req, p) => recordsTab(req, p, 'rx'), teeth: teethTab, lab: labTab, consent: consentTab, billing: billingTab };
+
+/** If this patient is checked in or in the chair today, say so at the top and offer the next step. */
+function visitBanner(req, p) {
+  const { clinic, can } = req.staff; const t = req.t;
+  const [from, to] = dayRange(localDate());
+  const a = db.get("SELECT * FROM appointments WHERE clinic_id = ? AND patient_id = ? AND starts_at >= ? AND starts_at < ? AND status IN ('arrived','in_consult') ORDER BY starts_at LIMIT 1", clinic.id, p.id, from, to);
+  if (!a || !can('appointments')) return '';
+  const inChair = a.status === 'in_consult';
+  return html`<section class="panel focus visit-banner"><div class="row between"><div><span class="label">${inChair ? t('Visit in progress') : t('Waiting at reception')}</span><p class="small muted" style="margin-top:2px">${a.reason || 'Visit'}</p></div>
+    <div class="row">${inChair && can('clinical') ? html`<a class="btn sm" href="/app/patients/${p.id}?tab=records">${t('Add note')}</a><a class="btn sm" href="/app/patients/${p.id}?tab=teeth">${t('Dental chart')}</a><a class="btn sm" href="/app/patients/${p.id}?tab=rx">${t('Prescription')}</a>` : ''}
+    <form method="post" action="/app/appointments/${a.id}/advance" class="inline-form"><input type="hidden" name="status" value="${inChair ? 'done' : 'in_consult'}"><button class="btn primary" type="submit">${inChair ? t('Finish visit') : t('Start consult')}</button></form></div></div></section>`;
+}
 
 router.get('/patients/:id', guard('patients'), (req, res) => {
   const { clinic } = req.staff; const t = req.t;
   const p = loadPatient(req);
   const tabs = tabsFor(req);
-  const wanted = req.query.sitting ? 'treatments' : req.query.tab;
+  const wanted = req.query.sitting ? 'treatments' : (req.query.tab === 'timeline' ? 'overview' : req.query.tab);
   const tab = tabs.find((x) => x[0] === wanted)?.[0] || 'overview';
   audit({ clinicId: clinic.id, ...actor(req), action: 'patient.view', entity: 'patient', entityId: p.id, meta: { tab } });
   const family = p.household_id ? db.all('SELECT id, name FROM patients WHERE clinic_id = ? AND household_id = ? AND id != ? AND deleted_at IS NULL', clinic.id, p.household_id, p.id) : [];
   const age = p.dob ? Math.floor((Date.now() - Date.parse(p.dob)) / (365.25 * 86400e3)) : null;
   res.send(staffPage(req, {
     title: p.name,
-    body: html`${pageHead(p.name, html`<span class="mono">${p.phone}</span> · ${age != null ? `${age} yrs · ` : ''}${LANGS[p.lang]} · ${p.opt_in ? 'WhatsApp consent recorded' : 'No WhatsApp consent'} ${noShowBadge(D.noShowCount(clinic.id, p.id))}`,
-      html`<a class="btn" href="tel:${p.phone}">${icon('phone')} ${t('Call')}</a><a class="btn primary" href="/app/appointments?book=1&patient=${p.id}#book">${icon('plus')} ${t('Book a visit')}</a>`)}
+    body: html`<p class="small" style="margin-bottom:8px"><a href="/app/patients">← ${t('Patients')}</a></p>
+      ${pageHead(p.name, html`<span class="mono">${p.phone}</span> · ${age != null ? `${age} yrs · ` : ''}${LANGS[p.lang]} · ${p.opt_in ? 'WhatsApp consent recorded' : 'No WhatsApp consent'} ${noShowBadge(D.noShowCount(clinic.id, p.id))}`,
+      html`<a class="btn" href="tel:${p.phone}">${icon('phone')} ${t('Call')}</a>${req.staff.can('clinical') && tab !== 'teeth' ? html`<a class="btn" href="/app/patients/${p.id}?tab=teeth">${icon('tooth')} ${t('Tooth chart')}</a>` : ''}<a class="btn primary" href="/app/appointments?book=1&patient=${p.id}#book">${icon('plus')} ${t('Book a visit')}</a>`)}
+      ${visitBanner(req, p)}
       ${family.length ? html`<p class="small muted" style="margin:-12px 0 14px">Household: ${family.map((f, i) => html`${i ? ', ' : ''}<a href="/app/patients/${f.id}">${f.name}</a>`)}</p>` : ''}
       <nav class="tabs" aria-label="Patient record">${tabs.map(([k, label]) => html`<a href="/app/patients/${p.id}?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${t(label)}</a>`)}</nav>
       ${RENDER[tab](req, p)}`
@@ -220,7 +257,7 @@ router.get('/treatments', guard('treatments'), (req, res) => {
   const tab = (k, l) => html`<a href="/app/treatments?filter=${k}" ${filter === k ? raw('aria-current="page"') : ''}>${l}</a>`;
   res.send(staffPage(req, {
     title: tr('Treatments'),
-    body: html`${pageHead('Treatment tracker', 'Every multi-sitting treatment and where it stands. Red marks are patients slipping away.')}
+    body: html`${pageHead('Treatment tracker', 'Every multi-sitting treatment and where it stands. Red marks are patients slipping away.')}${req.staff.can('reports') ? reportsSubNav(req) : dailySubNav(req)}
       <nav class="tabs" aria-label="Filter">${tab('active', 'Active')}${tab('unscheduled', 'Needs a date')}${tab('completed', 'Completed')}${tab('abandoned', 'Abandoned')}</nav>
       ${rows.length ? html`<div class="tablewrap"><table class="cards"><thead><tr><th>Patient</th><th>Treatment</th><th>Progress</th><th>Next sitting</th><th></th></tr></thead><tbody>
         ${rows.map((t) => { const n = nextOf(t); return html`<tr><td data-th="Patient"><a class="name" href="/app/patients/${t.patient_id}?tab=treatments">${t.pname}</a></td><td data-th="Treatment">${t.name}</td><td data-th="Progress">${track(t.sittings)}</td>

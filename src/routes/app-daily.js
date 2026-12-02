@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, statusChip, chip, icon, TASK_LABEL, TASK_KIND, planAllows } from '../views/layout.js';
+import { staffPage, pageHead, empty, statusChip, chip, icon, TASK_LABEL, TASK_KIND, planAllows, dailySubNav } from '../views/layout.js';
 import { slotPicker, patientSelect, hiddenAdvance, confirmForm, noShowForm, deleteControl } from '../views/components.js';
 import { calendarCard } from '../views/bento.js';
 import { localDate, localToIso, addDaysDate, showTime, showDateTime, showLocalDate, nowIso } from '../lib/dates.js';
@@ -36,7 +36,7 @@ router.get('/queue', guard('queue'), (req, res) => {
   res.send(staffPage(req, {
     title: t('Queue'),
     body: html`${pageHead(t('Queue'), 'Move patients through the clinic. The next patient gets a "you are next" WhatsApp message when a consult starts.',
-      nextUp ? html`<form method="post" action="/app/appointments/${nextUp.id}/advance"><input type="hidden" name="status" value="in_consult"><button class="btn primary" type="submit">Call next: ${nextUp.pname}</button></form>` : '')}
+      nextUp ? html`<form method="post" action="/app/appointments/${nextUp.id}/advance"><input type="hidden" name="status" value="in_consult"><button class="btn primary" type="submit">Call next: ${nextUp.pname}</button></form>` : '')}${dailySubNav(req)}
       <div class="row between" style="margin-bottom:12px"><nav class="seg" aria-label="View"><a href="/app/queue?view=board" ${view === 'board' ? raw('aria-current="page"') : ''}>${t('Board')}</a><a href="/app/queue?view=list" ${view === 'list' ? raw('aria-current="page"') : ''}>${t('List')}</a></nav>
         ${col('no_show').length ? html`<span class="small muted">${col('no_show').length} marked no-show today</span>` : ''}</div>
       <div data-refresh="30" data-alert-count="${col('arrived').length}" data-alert-key="queue" data-sound="${prefs.sound ? '1' : '0'}">
@@ -75,6 +75,8 @@ router.post('/appointments/:id/advance', guard('queue'), async (req, res) => {
     res.flash('Visit finished. Set the date of the next sitting while the patient is in the chair.');
     return res.redirect(`/app/patients/${appt.patient_id}?tab=treatments&sitting=${result.nextSitting.id}`);
   }
+  // Starting a consult takes the dentist straight to the patient's record.
+  if (status === 'in_consult' && req.staff.can('clinical')) return res.redirect(`/app/patients/${appt.patient_id}`);
   res.redirect(back(req, '/app'));
 });
 
@@ -89,7 +91,7 @@ router.get('/calls', guard('calls', 'retention'), (req, res) => {
   const outcomeBtn = (x, outcome, label, cls = 'quiet') => html`<form method="post" action="/app/calls/${x.id}/resolve" class="inline-form"><input type="hidden" name="outcome" value="${outcome}"><button class="btn sm ${cls}" type="submit">${t(label)}</button></form>`;
   res.send(staffPage(req, {
     title: t('Call today'),
-    body: html`${pageHead(t('Call today'), 'Only the exceptions: patients who did not reply, asked to reschedule, lapsed, or reported pain after a procedure.')}
+    body: html`${pageHead(t('Call today'), 'Only the exceptions: patients who did not reply, asked to reschedule, lapsed, or reported pain after a procedure.')}${dailySubNav(req)}
       <nav class="tabs" aria-label="Filter">${tabLink('all', 'All', all.length)}${tabLink('postop_flag', 'Post-op flags', count('postop_flag'))}${tabLink('enquiry', 'Questions', count('enquiry'))}${tabLink('no_show', 'No-show', count('no_show'))}${tabLink('no_reply', 'No reply', count('no_reply'))}${tabLink('reschedule', 'Reschedule', count('reschedule'))}${tabLink('lapsed_recall', 'Lapsed', count('lapsed_recall'))}</nav>
       ${tasks.length ? html`<div class="list">${tasks.map((x) => html`<div class="call-card ${x.kind === 'postop_flag' ? 'urgent' : ''}">
         <div><div class="who"><a class="name" href="/app/patients/${x.patient_id}">${x.patient_name}</a> ${chip(t(TASK_LABEL[x.kind]), TASK_KIND[x.kind])} ${x.opt_in ? '' : chip(t('No WhatsApp consent'), 'warn')}</div>
@@ -134,7 +136,7 @@ router.get('/appointments', guard('appointments'), (req, res) => {
   res.send(staffPage(req, {
     title: 'Appointments',
     body: html`${pageHead('Appointments', showLocalDate(date),
-      html`<a class="btn" href="/app/appointments?date=${addDaysDate(date, -1)}">Previous</a><a class="btn" href="/app/appointments">Today</a><a class="btn" href="/app/appointments?date=${addDaysDate(date, 1)}">Next</a>`)}
+      html`<a class="btn" href="/app/appointments?date=${addDaysDate(date, -1)}">Previous</a><a class="btn" href="/app/appointments">Today</a><a class="btn" href="/app/appointments?date=${addDaysDate(date, 1)}">Next</a><a class="btn primary" href="#book">${icon('plus')} Book</a>`)}${dailySubNav(req)}
       <div class="role-split">
         <div class="stack">
           ${appts.length ? html`<div class="tablewrap"><table><thead><tr><th>Time</th><th>Patient</th><th>Reason</th><th>Dentist</th><th>Status</th><th></th></tr></thead><tbody>

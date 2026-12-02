@@ -4,7 +4,7 @@ import * as db from '../db.js';
 import * as D from '../domain.js';
 import { config } from '../config.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, percent, stat, planAllows } from '../views/layout.js';
+import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, percent, stat, planAllows, dailySubNav, reportsSubNav, settingsSubNav } from '../views/layout.js';
 import { splineChartCard, kpiStrip } from '../views/bento.js';
 import { showDateTime, showDateYear, showLocalDate, addDays, nowIso } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
@@ -60,7 +60,7 @@ router.get('/reports', guard('reports'), (req, res) => {
   ])}</section>`;
   res.send(staffPage(req, {
     title: t('Reports'),
-    body: html`${pageHead(t('Reports'), clinical ? 'Clinical quality first, then the clinic numbers.' : 'Counted from real reminders and visits.', retention && !clinical ? html`<a class="btn" href="/app/reports.csv?period=${period}">Export CSV</a>` : '')}
+    body: html`${pageHead(t('Reports'), clinical ? 'Clinical quality first, then the clinic numbers.' : 'Counted from real reminders and visits.', retention && !clinical ? html`<a class="btn" href="/app/reports.csv?period=${period}">Export CSV</a>` : '')}${reportsSubNav(req)}
       <nav class="tabs" aria-label="Period">${tab('30', 'Last 30 days')}${tab('90', 'Last 90 days')}${tab('all', 'All time')}</nav>
       <div style="margin-bottom:22px">${splineChartCard(clinic.id, { title: 'Visit & Completion Trend', sub: 'Last 7 days · completed vs booked' })}</div>
       ${clinical ? [quality, noShows, money, activity] : [money, noShows, html`<div class="section">${quality}</div>`, activity]}`
@@ -83,7 +83,7 @@ router.get('/recalls', guard('calls', 'retention'), (req, res) => {
   const lapsed = db.get("SELECT COUNT(*) AS n FROM recalls WHERE clinic_id = ? AND status = 'lapsed'", clinic.id).n;
   res.send(staffPage(req, {
     title: t('Recalls'),
-    body: html`${pageHead(t('Recalls'), 'Routine visits come back on a schedule. Patients who do not respond move to Call today as lapsed.')}
+    body: html`${pageHead(t('Recalls'), 'Routine visits come back on a schedule. Patients who do not respond move to Call today as lapsed.')}${dailySubNav(req)}
       ${manage ? '' : html`<div class="callout info" style="margin-bottom:16px">Recall rules are managed by the clinic owner. Contact them to add or change recall schedules.</div>`}
       <section><header class="label" style="margin-bottom:8px">Recall rules</header>
         <div class="tablewrap"><table class="cards"><thead><tr><th>Recall</th><th>Every</th><th>Status</th>${manage ? html`<th></th>` : ''}</tr></thead><tbody>${rules.map((r) => html`<tr>
@@ -126,7 +126,7 @@ router.get('/messages', guard('messages'), (req, res) => {
   const patients = db.all('SELECT id, name, phone FROM patients WHERE clinic_id = ? AND deleted_at IS NULL ORDER BY name LIMIT 500', clinic.id);
   res.send(staffPage(req, {
     title: req.t('Messages'),
-    body: html`${pageHead(req.t('Messages'), 'This log shows every WhatsApp message sent or received by this clinic. All outgoing messages are about the patient\'s own care: appointments, reminders and follow-ups. No promotional messages are sent.')}
+    body: html`${pageHead(req.t('Messages'), 'This log shows every WhatsApp message sent or received by this clinic. All outgoing messages are about the patient\'s own care: appointments, reminders and follow-ups. No promotional messages are sent.')}${settingsSubNav(req)}
       <div class="panel" style="margin-bottom:22px"><div class="row between"><strong>Message quota this month</strong><span class="mono num">${used} of ${clinic.message_quota}</span></div><div class="meter ${pct >= 70 ? 'warn' : ''}" style="margin-top:8px" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>${used > clinic.message_quota ? html`<p class="small" style="margin-top:8px">Over the included messages. Extra reminder-type messages are ₹0.25 each before GST.</p>` : pct >= 70 ? html`<p class="small" style="margin-top:8px"><strong>${pct}% of this month's messages used.</strong></p>` : ''}
         ${planAllows(clinic, 'receptionist') ? html`<p class="small muted" style="margin-top:8px">Receptionist replies this month: <span class="mono">${chats} of ${FAIR_USE.receptionistChats}</span></p>` : ''}
         <p class="small muted" style="margin-top:8px">Provider: <span class="mono">${config.whatsapp.provider}</span>${config.whatsapp.provider === 'console' ? ' (messages are logged, not delivered)' : ''}</p></div>
@@ -157,7 +157,7 @@ router.get('/content', guard('content', 'education'), (req, res) => {
   const have = new Set(mine.map((a) => a.template_key));
   res.send(staffPage(req, {
     title: req.t('Education'),
-    body: html`${pageHead(req.t('Education'), 'These articles appear on your clinic\'s public pages. Each one must be clinically accurate: your approval makes it live. They never carry booking buttons or offers.')}
+    body: html`${pageHead(req.t('Education'), 'These articles appear on your clinic\'s public pages. Each one must be clinically accurate: your approval makes it live. They never carry booking buttons or offers.')}${settingsSubNav(req)}
       ${approvalNote(req)}
       <section><header class="label" style="margin-bottom:8px">Your articles</header>
         ${mine.length ? html`<div class="tablewrap"><table><thead><tr><th>Title</th><th>Status</th><th></th></tr></thead><tbody>${mine.map((a) => html`<tr><td><a class="name" href="/app/content/${a.id}">${a.title}</a></td><td>${a.status === 'approved' ? html`${chip('Live', 'ok')} <span class="small muted">approved ${showDateYear(a.approved_at)}</span>` : chip('Draft', 'warn')}</td><td class="actions"><a class="btn sm" href="/app/content/${a.id}">${a.status === 'draft' ? 'Review' : 'Open'}</a></td></tr>`)}</tbody></table></div>` : empty('No articles yet', 'Add one from the templates below.')}</section>
@@ -229,7 +229,7 @@ router.get('/locations', guard('locations'), (req, res) => {
   const rate = (r) => (r.done + r.noShow ? chip(`${Math.round(r.noShowRate * 100)}%`, D.noShowBand(r.noShowRate)) : '–');
   res.send(staffPage(req, {
     title: t('All locations'),
-    body: html`${pageHead(t('All locations'), 'Compare your clinics. Money is this month; everything else is the last 30 days.', req.staff.can('setup') ? html`<a class="btn" href="/app/setup/plan">Add or remove branches</a>` : '')}
+    body: html`${pageHead(t('All locations'), 'Compare your clinics. Money is this month; everything else is the last 30 days.', req.staff.can('setup') ? html`<a class="btn" href="/app/setup/plan">Add or remove branches</a>` : '')}${reportsSubNav(req)}
       <div class="stats">${stat('Locations', rows.length)}${stat('Received this month', rupees(sum((x) => x.money.income)), '', 'good')}${stat('Spent this month', rupees(sum((x) => x.money.expenses)))}${stat('Profit this month', rupees(sum((x) => x.money.profit)))}${stat('Recovered, 30 days', rupees(sum((x) => x.r.revenue)), 'Retain branches')}</div>
       <div class="tablewrap" style="margin-top:22px"><table class="cards"><thead><tr><th>Clinic</th><th class="right">Patients</th><th class="right">Appointments</th><th class="right">No-show rate</th><th class="right">Treatment completion</th><th class="right">Received</th><th class="right">Spent</th><th class="right">Profit</th><th class="right">Recovered</th><th class="right">Open calls</th></tr></thead><tbody>
         ${rows.map(({ c, r, money, patients, open }) => html`<tr><td data-th="Clinic"><strong>${c.name}</strong>${c.id === clinic.id ? ' ' : ''}<div class="small muted">${c.city || ''} · ${PLANS[c.plan].name}</div></td><td class="right num" data-th="Patients">${patients}</td><td class="right num" data-th="Appointments">${r.appts}</td><td class="right" data-th="No-show rate">${rate(r)}</td><td class="right num" data-th="Completion">${percent(r.completed, r.started)}</td><td class="right num" data-th="Received">${rupees(money.income)}</td><td class="right num" data-th="Spent">${rupees(money.expenses)}</td><td class="right num" data-th="Profit">${rupees(money.profit)}</td><td class="right num" data-th="Recovered">${c.plan === 'retain' ? rupees(r.revenue) : '–'}</td><td class="right num" data-th="Open calls">${c.plan === 'retain' ? open : '–'}</td></tr>`)}</tbody></table></div>

@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, chip, rupees, roleChip, planAllows } from '../views/layout.js';
+import { staffPage, pageHead, empty, chip, rupees, roleChip, planAllows, settingsSubNav } from '../views/layout.js';
 import { showDateTime, showDateYear } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
 import { LANGS } from '../lib/templates.js';
@@ -69,7 +69,7 @@ router.get('/settings', guard('settings'), (req, res) => {
   };
   res.send(staffPage(req, {
     title: t('Settings'),
-    body: html`${pageHead(t('Settings'))}<nav class="tabs" aria-label="Settings sections">${TABS.map(([k, l]) => html`<a href="/app/settings?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>${body[tab]()}`
+    body: html`${pageHead(t('Settings'))}${settingsSubNav(req)}<nav class="tabs minor" aria-label="Settings sections">${TABS.map(([k, l]) => html`<a href="/app/settings?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>${body[tab]()}`
   }));
 });
 
@@ -114,7 +114,7 @@ router.get('/team', guard('settings'), (req, res) => {
   const approve = (m) => (canApprove(m) ? chip('Yes', 'ok') : isClinician(m) ? chip('Needs qualification', 'warn') : html`<span class="muted">No</span>`);
   res.send(staffPage(req, {
     title: t('Team'),
-    body: html`${pageHead(t('Team'), 'Dentist names, qualifications and State Dental Council numbers appear on your public website. Roles control what each person can open.')}
+    body: html`${pageHead(t('Team'), 'Dentist names, qualifications and State Dental Council numbers appear on your public website. Roles control what each person can open.')}${settingsSubNav(req)}
       ${gaps.length ? html`<div class="callout" style="margin-bottom:16px"><strong>Credential check.</strong> Missing qualification or council number: ${gaps.map((m) => m.name).join(', ')}.</div>` : ''}
       <div class="tablewrap"><table class="cards"><thead><tr><th>Name</th><th>Role</th><th>Can approve content?</th><th>Status</th></tr></thead><tbody>${members.map((m) => html`<tr><td data-th="Name"><a class="name" href="#m-${m.user_id}">${m.name}</a><div class="small muted">${m.email}</div></td><td data-th="Role">${roleChip(m, t)}</td><td data-th="Approves">${approve(m)}</td><td data-th="Status">${m.active ? chip('Active', 'ok') : chip('Inactive', 'alert')}</td></tr>`)}</tbody></table></div>
       <section class="section"><header><h2>Manage</h2></header><div class="stack">${members.filter((m) => mayManage(req, m)).map((m) => html`<details class="panel" id="m-${m.user_id}" ${gaps.includes(m) ? raw('open') : ''}><summary>${m.name} ${roleChip(m, t)}</summary>

@@ -46,13 +46,13 @@ const P = {
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
 
-const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=10">';
+const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=15">';
 const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">';
 const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#F4F5F4">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
 
 export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
   const i18nJson = scripts ? JSON.stringify(clientTranslations(lang)).replace(/</g, '\\u003c') : '';
-  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw(`<script type="application/json" id="sv-i18n">${i18nJson}</script><script src="/js/app.js?v=6" defer></script>`) : ''}</body></html>`;
+  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw(`<script type="application/json" id="sv-i18n">${i18nJson}</script><script src="/js/app.js?v=7" defer></script>`) : ''}</body></html>`;
   return translateHtml(rendered, lang);
 }
 
@@ -75,71 +75,119 @@ export function roleChip(membership, t = (x) => x) {
 }
 
 /* ---------- staff shell ---------- */
-function navItems(req) {
-  const { clinic, role, memberships, can } = req.staff;
+function primaryNavItems(req) {
+  const { clinic, role, can } = req.staff;
   const count = (sql) => db.get(sql, clinic.id).n;
   const retention = planAllows(clinic, 'retention');
   const item = (href, label, ic, cap, extra = {}) => ({ href, label, icon: ic, cap, ...extra });
-  if (role === 'lab') return [{ h: 'Lab' },
-    item('/app/lab', 'Lab queue', 'flask', 'lab_view', { exact: true, count: count("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress')") }),
-    item('/app/lab/done', 'Completed', 'check', 'lab_view'),
-    item('/app/my-settings', 'My settings', 'user')];
-  const branches = memberships.filter((m) => m.role === role).length;
+
+  if (role === 'lab') {
+    return [
+      item('/app/lab', 'Lab queue', 'flask', 'lab_view', {
+        exact: true,
+        count: count("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress')")
+      }),
+      item('/app/lab/done', 'Completed', 'check', 'lab_view')
+    ];
+  }
+
+  const openCalls = retention && can('calls') ? count('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL') : 0;
+  const openLab = can('lab_view') ? count("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress','rejected')") : 0;
+  const draftEdu = can('content') && planAllows(clinic, 'education') ? count("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'") : 0;
+
   const items = [
-    { h: 'Daily' },
     item('/app', 'Today', 'home', 'appointments', { exact: true }),
-    item('/app/queue', 'Queue', 'queue', 'queue'),
-    retention && item('/app/calls', 'Call today', 'phone', 'calls', { count: count('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL') }),
-    item('/app/appointments', 'Appointments', 'calendar', 'appointments'),
-    { h: 'Patients' },
-    item('/app/patients', 'Patients', 'users', 'patients'),
-    item('/app/treatments', 'Treatments', 'track', 'treatments'),
-    item('/app/lab', 'Lab', 'flask', 'lab_view'),
-    retention && item('/app/recalls', 'Recalls', 'recall', 'calls'),
-    item('/app/messages', 'Messages', 'chat', 'messages'),
-    { h: 'Business' },
-    item('/app/billing', 'Billing', 'rupee', 'billing'),
-    item('/app/finance', 'Income and expenses', 'wallet', 'finance'),
-    item('/app/reports', 'Reports', 'chart', 'reports'),
-    can('locations') && (branches > 1 || role === 'admin') && item('/app/locations', 'All locations', 'building', 'locations'),
-    { h: 'Clinic' },
-    planAllows(clinic, 'education') && item('/app/content', 'Education', 'doc', 'content', { count: count("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'") }),
-    item('/app/team', 'Team', 'team', 'settings'),
-    item('/app/settings', 'Settings', 'settings', 'settings'),
-    { h: 'Setup' },
-    item('/app/setup', 'Setup checklist', 'list', 'setup', { exact: true }),
-    item('/app/setup/branding', 'Branding', 'brush', 'setup'),
-    planAllows(clinic, 'website') && item('/app/setup/website', 'Website', 'globe', 'setup'),
-    item('/app/setup/templates', 'Templates', 'chat', 'setup'),
-    item('/app/setup/import', 'Import', 'upload', 'setup'),
-    item('/app/setup/compliance', 'Compliance check', 'scale', 'setup'),
-    item('/app/setup/plan', 'Plan and branches', 'building', 'setup'),
-    item('/app/setup/deletions', 'Deletion log', 'trash', 'delete'),
-    { h: '' },
-    item('/app/my-settings', 'My settings', 'user')
+    item('/app/appointments', 'Appointments', 'calendar', 'appointments', {
+      match: ['/app/appointments', '/app/queue', '/app/calls', '/app/recalls'],
+      count: openCalls
+    }),
+    item('/app/patients', 'Patients', 'users', 'patients', { match: ['/app/patients', '/app/consent'] }),
+    item('/app/lab', 'Lab', 'flask', 'lab_view', { match: ['/app/lab'], count: role === 'dentist' ? 0 : openLab }),
+    item('/app/billing', 'Billing', 'rupee', 'billing', { match: ['/app/billing', '/app/finance'] }),
+    item('/app/reports', 'Reports', 'chart', 'reports', { match: ['/app/reports', '/app/treatments', '/app/locations'] })
   ];
-  return items.filter((i) => i && (i.h !== undefined || !i.cap || can(i.cap)));
+
+  if (can('settings') || can('setup')) {
+    items.push(item('/app/settings', 'Settings', 'settings', null, {
+      match: ['/app/settings', '/app/team', '/app/messages', '/app/content', '/app/setup']
+    }));
+  } else if (role === 'front_desk') {
+    items.push(item('/app/messages', 'Messages', 'chat', 'messages', { match: ['/app/messages'] }));
+  } else if (can('content') && planAllows(clinic, 'education')) {
+    items.push(item('/app/content', 'Education', 'doc', 'content', { match: ['/app/content'], count: draftEdu }));
+  }
+
+  return items.filter((i) => !i.cap || can(i.cap));
+}
+
+function isNavActive(item, path) {
+  if (item.exact) return path === item.href;
+  const prefixes = item.match || [item.href];
+  return prefixes.some((p) => path === p || path.startsWith(p + '/'));
 }
 
 function pillNavHtml(req) {
-  const items = navItems(req).filter((i) => i.h === undefined && i.href !== '/app/my-settings');
+  const items = primaryNavItems(req);
   const path = req.baseUrl + (req.path === '/' ? '' : req.path);
-  const current = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/'));
-  const primary = items.slice(0, 5);
-  const extra = items.slice(5);
-  const extraActive = extra.some(current);
-  const link = (i) => html`<a href="${i.href}" title="${req.t(i.label)}" ${current(i) ? raw('aria-current="page"') : ''}><span>${req.t(i.label)}</span>${i.count ? html`<span class="d-pill-count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`;
-  return html`<nav class="d-pill-nav" aria-label="Main"><div class="d-pill-track">${primary.map(link)}${extra.length ? html`<details class="d-more ${extraActive ? 'active' : ''}"><summary><span>More</span>${icon('chevDown')}</summary><div class="d-pop-menu">${extra.map(link)}</div></details>` : ''}</div></nav>`;
+  const link = (i) => html`<a href="${i.href}" title="${req.t(i.label)}" ${isNavActive(i, path) ? raw('aria-current="page"') : ''}><span>${req.t(i.label)}</span>${i.count ? html`<span class="d-pill-count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`;
+  return html`<nav class="d-pill-nav" aria-label="Main"><div class="d-pill-track">${items.map(link)}</div></nav>`;
 }
 
 function mobileNavHtml(req) {
-  const items = navItems(req);
-  const clean = items.filter((it, i) => it.h === undefined || (items[i + 1] && items[i + 1].h === undefined));
+  const items = primaryNavItems(req);
   const path = req.baseUrl + (req.path === '/' ? '' : req.path);
-  const current = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/'));
-  return html`<nav class="nav" aria-label="Mobile menu">${clean.map((i) => i.h !== undefined
-    ? (i.h ? html`<h4>${req.t(i.h)}</h4>` : html`<hr>`)
-    : html`<a href="${i.href}" title="${req.t(i.label)}" ${current(i) ? raw('aria-current="page"') : ''}>${icon(i.icon)}<span>${req.t(i.label)}</span>${i.count ? html`<span class="count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`)}</nav>`;
+  return html`<nav class="nav" aria-label="Mobile menu">${items.map((i) => html`<a href="${i.href}" title="${req.t(i.label)}" ${isNavActive(i, path) ? raw('aria-current="page"') : ''}>${icon(i.icon)}<span>${req.t(i.label)}</span>${i.count ? html`<span class="count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`)}<hr><a href="/app/my-settings" title="${req.t('My settings')}" ${path === '/app/my-settings' ? raw('aria-current="page"') : ''}>${icon('user')}<span>${req.t('My settings')}</span></a></nav>`;
+}
+
+export function subNav(req, items) {
+  const visible = items.filter(Boolean);
+  if (visible.length <= 1) return '';
+  const path = req.baseUrl + (req.path === '/' ? '' : req.path);
+  const active = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/'));
+  return html`<nav class="tabs subnav" aria-label="Section navigation">${visible.map((i) => html`<a href="${i.href}" ${active(i) ? raw('aria-current="page"') : ''}>${req.t(i.label)}${i.count ? html` <span class="mono small muted">(${i.count})</span>` : ''}</a>`)}</nav>`;
+}
+
+export function dailySubNav(req) {
+  const { clinic, can } = req.staff;
+  const retention = planAllows(clinic, 'retention');
+  const openCalls = retention && can('calls') ? db.get('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL', clinic.id).n : 0;
+  return subNav(req, [
+    can('appointments') && { href: '/app/appointments', label: 'Schedule', exact: true },
+    can('queue') && { href: '/app/queue', label: 'Queue', exact: true },
+    retention && can('calls') && { href: '/app/calls', label: 'Call today', count: openCalls },
+    retention && can('calls') && { href: '/app/recalls', label: 'Recalls' },
+    !can('reports') && can('treatments') && { href: '/app/treatments', label: 'Treatments' }
+  ]);
+}
+
+export function billingSubNav(req) {
+  const { can } = req.staff;
+  return subNav(req, [
+    can('billing') && { href: '/app/billing', label: 'Billing', exact: true },
+    can('finance') && { href: '/app/finance', label: 'Income and expenses' },
+    can('settings') && { href: '/app/billing/fees', label: 'Fee schedule' }
+  ]);
+}
+
+export function reportsSubNav(req) {
+  const { role, memberships, can } = req.staff;
+  const branches = memberships.filter((m) => m.role === role).length;
+  return subNav(req, [
+    can('reports') && { href: '/app/reports', label: 'Reports', exact: true },
+    can('treatments') && { href: '/app/treatments', label: 'Treatments' },
+    can('locations') && (branches > 1 || role === 'admin') && { href: '/app/locations', label: 'All locations' }
+  ]);
+}
+
+export function settingsSubNav(req) {
+  const { clinic, can } = req.staff;
+  return subNav(req, [
+    can('settings') && { href: '/app/settings', label: 'Settings', exact: true },
+    can('settings') && { href: '/app/team', label: 'Team' },
+    can('messages') && { href: '/app/messages', label: 'Messages' },
+    can('content') && planAllows(clinic, 'education') && { href: '/app/content', label: 'Education' },
+    can('setup') && { href: '/app/setup', label: 'Setup checklist' }
+  ]);
 }
 
 const initials = (name) => String(name || 'S').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -228,9 +276,11 @@ export function flashBox(req) {
   return req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="${req.flash.type === 'error' ? 'alert' : 'status'}">${req.flash.msg}</div>` : '';
 }
 
-export function staffPage(req, { title, body }) {
+export function staffPage(req, { title, body, showRail: railOpt } = {}) {
   const { user, clinic, membership, memberships, role } = req.staff;
   const t = req.t;
+  const path = req.baseUrl + (req.path === '/' ? '' : req.path);
+  const showRail = railOpt ?? false; // the live queue is a slide-out drawer on every page, never a column that squeezes the work area
   const switcher = (key) => (memberships.length > 1
     ? html`<form method="post" action="/app/switch" class="d-clinic-switch"><label class="hide" for="cs-${key}">${t('Clinic')}</label><select id="cs-${key}" name="clinicId" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select><noscript><button class="btn sm" type="submit">Switch</button></noscript></form>`
     : html`<span class="d-clinic-pill">${clinic.name}</span>`);
@@ -242,14 +292,13 @@ export function staffPage(req, { title, body }) {
     body: html`<div class="d-app" data-greet-id="${user.id}" data-greet-user="${user.name}" data-greet-clinic="${clinic.name}">
       <header class="d-header">
         <div class="d-header-left">
-          <button type="button" class="d-rail-toggle" data-rail-toggle aria-label="Toggle queue">${icon('queue')}<span>Queue</span></button>
           ${brand}${switcher('head')}
         </div>
         ${pillNavHtml(req)}
         <div class="d-header-right">
+          <button type="button" class="d-circle-btn" data-rail-toggle title="${role === 'lab' ? t('Lab queue') : t('Today\'s queue')}" aria-label="${role === 'lab' ? t('Lab queue') : t('Today\'s queue')}">${icon('queue')}</button>
           ${langToggle(req.lang)}
           ${notificationsPopover(req)}
-          <a class="d-circle-btn" href="/app/my-settings" title="${t('My settings')}" aria-label="${t('My settings')}">${icon('settings')}</a>
           <details class="d-pop d-user-pop">
             <summary class="d-user-btn">${html`<span class="d-user-av">${initials(user.name)}</span>`}${roleChip(membership, t)}</summary>
             <div class="d-pop-menu right">
@@ -260,11 +309,11 @@ export function staffPage(req, { title, body }) {
           </details>
           <details class="d-pop d-mobile-nav">
             <summary class="d-circle-btn" aria-label="${t('Menu')}">${icon('list')}</summary>
-            <div class="d-pop-menu right d-mobile-drawer">${switcher('menu')}${mobileNavHtml(req)}</div>
+            <div class="d-pop-menu right d-mobile-drawer">${langToggle(req.lang)}${switcher('menu')}${mobileNavHtml(req)}</div>
           </details>
         </div>
       </header>
-      <div class="d-shell">
+      <div class="d-shell ${showRail ? '' : 'd-shell--wide'}">
         <aside class="d-rail" aria-label="Live queue">${liveRail(req)}</aside>
         <div class="d-rail-backdrop" data-rail-close></div>
         <main id="main" class="main d-main">${flashBox(req)}${banners}${body}</main>

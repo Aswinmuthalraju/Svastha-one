@@ -528,7 +528,7 @@
     });
   });
 
-  var ptSearch = $('[data-pt-search]');
+  var ptSearch = $$('[data-pt-search]')[0];
   if (ptSearch) {
     ptSearch.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
@@ -544,8 +544,13 @@
   }
 
   document.addEventListener('click', function (e) {
-    $$('details.pa-pop[open]').forEach(function (pop) {
+    $$('details.pa-pop[open], details.d-pop[open]').forEach(function (pop) {
       if (!pop.contains(e.target)) pop.removeAttribute('open');
     });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    document.body.classList.remove('rail-open');
+    $$('details.d-pop[open], details.pa-pop[open]').forEach(function (pop) { pop.removeAttribute('open'); });
   });
 })();
