@@ -33,7 +33,7 @@ function schedule(req, appts, { chairside = false } = {}) {
         <td data-th="Reason">${chairside && a.tname ? html`<strong>${a.tname}</strong> · sitting ${a.seq} of ${a.total_sittings}` : a.reason || 'Visit'} ${!chairside && a.sitting_status && a.sitting_status !== 'done' ? statusChip(a.sitting_status, t) : ''}</td>
         <td data-th="Status">${statusChip(a.status, t)}</td>
         <td class="actions">${a.status === 'booked' ? html`${hiddenAdvance(a.id, 'arrived', t('Arrived'))} ${noShowForm(a.id, D.NO_SHOW_REASONS)}`
-          : a.status === 'arrived' ? hiddenAdvance(a.id, 'in_consult', t('Start consult')) : a.status === 'in_consult' ? hiddenAdvance(a.id, 'done', t('Finish'), 'primary') : ''}
+      : a.status === 'arrived' ? hiddenAdvance(a.id, 'in_consult', t('Start consult')) : a.status === 'in_consult' ? hiddenAdvance(a.id, 'done', t('Finish'), 'primary') : ''}
           ${chairside ? html`<a class="btn sm quiet" href="/app/patients/${a.patient_id}?tab=records">Record</a> <a class="btn sm quiet" href="/app/patients/${a.patient_id}?tab=teeth">3D Teeth</a>` : ''}</td></tr>`)}
     </tbody></table></div>` : empty('No appointments today', html`Book one from the <a href="/app/appointments?book=1">appointments page</a>.`)}
   </section>`;
@@ -86,18 +86,11 @@ function ownerView(req, ctx, setupBox = '') {
       ${calendarCard(clinic.id)}
       ${splineChartCard(clinic.id)}
     </div>
-<<<<<<< HEAD
-    <div class="role-split">
-      <div class="stack">${schedule(req, appts)}</div>
-      <aside class="stack">${healthCard}${setupBox}</aside>
-    </div>`;
-=======
     <div class="b-grid" style="margin-top:20px">
       <section class="b-card stack"><div class="b-card-head"><div><h3>Operations &amp; Health</h3><p class="small muted">${tasks.length} open tasks · ${tasks.filter((x) => x.kind === 'postop_flag').length} post-op flags</p></div>${retention ? html`<a class="b-pill-link" href="/app/calls">${t('Call today')} ↗</a>` : ''}</div>${healthCard}${setupBox}</section>
       ${stackedInsightsCard({ avgVisits: rep.done + rep.noShow, conversionPct: compPct, activeTreatments: health.activeTreatments, unscheduled: health.unscheduled })}
     </div>
     ${schedule(req, appts)}`;
->>>>>>> c6032f3 (feat(ui): DentRa glassmorphic bento clinic redesign across phases 1-4)
 }
 
 function dentistView(req, ctx) {
