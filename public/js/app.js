@@ -461,9 +461,19 @@
     if (closeBtn) closeBtn.addEventListener('click', function () { pop.hidden = true; });
   });
 
-  // Interactive SVG Spline Chart Hover Tooltip
+  // Interactive SVG Spline Chart Hover Tooltip + Line Draw-In
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   $$('[data-spline-chart]').forEach(function (chart) {
     var tip = chart.querySelector('[data-chart-tip]');
+    if (!reduceMotion) {
+      $$('.b-svg path', chart).forEach(function (p, i) {
+        if (!p.getTotalLength) return;
+        var len = Math.ceil(p.getTotalLength());
+        p.style.strokeDasharray = String(len);
+        p.style.strokeDashoffset = String(len);
+        p.style.animation = 'drawLine 720ms cubic-bezier(0.16, 1, 0.3, 1) ' + (i * 90) + 'ms forwards';
+      });
+    }
     if (!tip) return;
     $$('[data-pt-label]', chart).forEach(function (pt) {
       pt.addEventListener('mouseenter', function () {
@@ -474,4 +484,25 @@
       });
     });
   });
+
+  // Smooth KPI number count-up
+  if (!reduceMotion && window.requestAnimationFrame) {
+    $$('.b-kpi-val').forEach(function (el) {
+      var rawText = (el.textContent || '').trim();
+      var m = rawText.match(/^([^\d\-]*)([\d,]+)(.*)$/);
+      if (!m) return;
+      var target = Number(m[2].replace(/,/g, ''));
+      if (!Number.isFinite(target) || target === 0) return;
+      var prefix = m[1], suffix = m[3], start = performance.now(), dur = 450;
+      var fmt = new Intl.NumberFormat('en-IN');
+      function step(now) {
+        var p = Math.min(1, (now - start) / dur);
+        var eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = prefix + fmt.format(Math.round(target * eased)) + suffix;
+        if (p < 1) requestAnimationFrame(step);
+        else el.textContent = rawText;
+      }
+      requestAnimationFrame(step);
+    });
+  }
 })();
