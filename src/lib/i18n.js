@@ -65,6 +65,34 @@ export const TA = {
   'Sent to patient': 'நோயாளிக்கு அனுப்பப்பட்டது', 'Ready to print / hand over': 'அச்சிட / வழங்க தயார்', 'Handed over': 'வழங்கப்பட்டது',
   'Work on it': 'பணி தொடங்கு', 'Start work': 'பணியைத் தொடங்கு', 'Complete and publish result': 'முடித்து முடிவு வெளியிடு', 'Attach file': 'கோப்பை இணை',
   'See all': 'அனைத்தையும் பார்', 'No appointments today': 'இன்று சந்திப்புகள் இல்லை', 'No open orders': 'திறந்த ஆர்டர்கள் இல்லை', 'No completed orders yet': 'முடிந்த ஆர்டர்கள் இல்லை',
+  'Search for patient': 'நோயாளியைத் தேடு', 'Search order or patient': 'ஆர்டர் அல்லது நோயாளியைத் தேடு',
+  'Open record': 'பதிவைத் திற', 'Questions': 'கேள்விகள்', 'Reschedule': 'மறு அட்டவணை', 'Lapsed': 'தவறியது',
+  'Only the exceptions: patients who did not reply, asked to reschedule, lapsed, or reported pain after a procedure.': 'விதிவிலக்குகள் மட்டும்: பதிலளிக்காதவர்கள், நேரம் மாற்றக் கேட்டவர்கள், தவறியவர்கள் அல்லது வலி தெரிவித்த நோயாளிகள்.',
+  'Nobody to call': 'அழைக்க யாருமில்லை', 'All clear. New items appear here when a reminder gets no reply.': 'எல்லாம் சரி. நினைவூட்டலுக்கு பதில் வராதபோது புதியவை இங்கே தோன்றும்.',
+
+  // billing & finance
+  'Make bills and record how patients paid.': 'பில்கள் உருவாக்கி நோயாளி செலுத்திய தொகையைப் பதிவு செய்யவும்.',
+  'Collected today': 'இன்று வசூலித்தது', 'Still to collect': 'வசூலிக்க வேண்டியது', 'Paid bills': 'செலுத்திய பில்கள்',
+  'Open balance': 'நிலுவைத் தொகை', 'Collection completion': 'வசூல் நிறைவு', 'Nothing yet': 'இன்னும் இல்லை',
+  'New bill': 'புதிய பில்', 'Create bill': 'பில் உருவாக்கு', 'Fee schedule': 'கட்டணப் பட்டியல்', 'Back to Billing': 'பில்லிங்கிற்குத் திரும்பு',
+  Bill: 'பில்', Due: 'நிலுவை', Item: 'பொருள்', Tooth: 'பல்', Qty: 'அளவு', 'Price (₹)': 'விலை (₹)', Price: 'விலை',
+  Subtotal: 'கூட்டுத்தொகை', Discount: 'தள்ளுபடி', Balance: 'மீதம்', 'Record payment': 'பணம் பதிவு செய்',
+  'Amount received (₹)': 'பெற்ற தொகை (₹)', 'Paid by': 'செலுத்திய முறை', 'Print bill': 'பில் அச்சிடு', 'Payments': 'பணம் செலுத்துதல்கள்',
+  'Void this bill': 'பில்லை ரத்து செய்', 'Void bill': 'பில்லை ரத்து செய்', 'No bills': 'பில்கள் இல்லை',
+  Cash: 'பணம்', UPI: 'UPI', Card: 'கார்டு', 'Bank transfer': 'வங்கிப் பரிமாற்றம்',
+  Received: 'வரவு', Spent: 'செலவு', Profit: 'லாபம்', 'Payments recorded': 'பதிவான வரவுகள்', 'Received minus spent': 'வரவு கழித்தல் செலவு',
+  'All open bills': 'அனைத்து திறந்த பில்கள்', 'Inflow': 'வரவு விகிதம்', 'Expense ratio': 'செலவு விகிதம்', 'Margin': 'லாப வரம்பு', 'Open receivables': 'நிலுவை வரவுகள்',
+  'Last six months': 'கடந்த ஆறு மாதங்கள்', Expenses: 'செலவுகள்', Category: 'வகை', Details: 'விவரம்', 'Add expense': 'செலவு சேர்',
+  'No expenses this month': 'இம்மாதம் செலவுகள் இல்லை', Previous: 'முந்தைய', Next: 'அடுத்த', 'Export CSV': 'CSV ஏற்றுமதி',
+  'Book an appointment': 'சந்திப்பு பதிவு செய்', 'Book and send confirmation': 'பதிவு செய்து உறுதிப்படுத்து',
+  'No appointments on this day': 'இந்நாளில் சந்திப்புகள் இல்லை', 'Use the form below to book one.': 'பதிவு செய்ய கீழே உள்ள படிவத்தைப் பயன்படுத்தவும்.',
+  'Visit & Completion Trend': 'வருகை & நிறைவு போக்கு', 'Treatment quality': 'சிகிச்சைத் தரம்', 'Treatment completion': 'சிகிச்சை நிறைவு',
+  'Post-op flag rate': 'சிகிச்சைப் பின் எச்சரிக்கை விகிதம்', 'Treatments stopped': 'நிறுத்தப்பட்ட சிகிச்சைகள்', 'Abandoned in period': 'இக்காலத்தில் நிறுத்தப்பட்டவை',
+  'Recovered revenue': 'மீட்ட வருவாய்', 'Sittings recovered': 'மீட்ட அமர்வுகள்', 'Completed later': 'பின்னர் முடிந்தவை',
+  'Reminders sent': 'அனுப்பிய நினைவூட்டல்கள்', 'Visits & sittings': 'வருகைகள் & அமர்வுகள்', Activity: 'செயல்பாடு', 'Lab orders': 'ஆய்வக ஆர்டர்கள்',
+  'Last 30 days': 'கடந்த 30 நாட்கள்', 'Last 90 days': 'கடந்த 90 நாட்கள்', 'All time': 'எல்லா நேரமும்',
+  'Consider a confirmation call before their next visit.': 'அடுத்த வருகைக்கு முன் உறுதிப்படுத்தல் அழைப்பு செய்யவும்.',
+  'Nobody has missed twice.': 'யாரும் இருமுறை தவறவில்லை.', None: 'ஏதுமில்லை', 'No visits yet': 'இன்னும் வருகைகள் இல்லை',
 
   // settings & profile
   'Profile and preferences': 'சுயவிவரம் மற்றும் விருப்பங்கள்', 'Display name': 'காட்சிப் பெயர்', 'My credentials': 'என் தகுதிகள்',
@@ -114,6 +142,25 @@ function translatePhrase(text) {
       .replace(/^(\d+)\s+new this week$/i, 'இவ்வாரம் $1 புதியவை')
       .replace(/^(\d+)%\s+month rate$/i, 'மாத விகிதம் $1%')
       .replace(/^(\d+)\s+edu drafts$/i, '$1 கட்டுரை வரைவு')
+      .replace(/^(\d+)\s+open bills$/i, '$1 திறந்த பில்கள்')
+      .replace(/^(\d+)\s+total$/i, 'மொத்தம் $1')
+      .replace(/^(\d+)\s+expenses$/i, '$1 செலவுகள்')
+      .replace(/^(\d+)\s+no-shows$/i, '$1 வரவில்லை')
+      .replace(/^(\d+)\s+completed$/i, '$1 முடிந்தது')
+      .replace(/^(\d+)\s+nudges sent$/i, '$1 நினைவூட்டல்கள்')
+      .replace(/^(\d+)\s+of\s+(\d+)\s+started$/i, '$2 இல் $1 தொடங்கியது')
+      .replace(/^(\d+)\s+of\s+(\d+)\s+check-ins$/i, '$2 இல் $1 சோதனைகள்')
+      .replace(/^(\d+)\s+of\s+(\d+)\s+visits$/i, '$2 இல் $1 வருகைகள்')
+      .replace(/^Questions\s*(\d+)?$/i, (_, n) => (n ? `கேள்விகள் ${n}` : 'கேள்விகள்'))
+      .replace(/^Reschedule\s*(\d+)?$/i, (_, n) => (n ? `மறு அட்டவணை ${n}` : 'மறு அட்டவணை'))
+      .replace(/^Lapsed\s*(\d+)?$/i, (_, n) => (n ? `தவறியது ${n}` : 'தவறியது'))
+      .replace(/^Reported pain or swelling after (.+?)\. Call today\.$/i, '$1க்குப் பிறகு வலி அல்லது வீக்கம். இன்று அழைக்கவும்.')
+      .replace(/^Did not attend \((.+?)\)\. Call to rebook\.$/i, 'வரவில்லை ($1). மீண்டும் பதிவு செய்ய அழைக்கவும்.')
+      .replace(/^Did not attend\. Call to rebook\.$/i, 'வரவில்லை. மீண்டும் பதிவு செய்ய அழைக்கவும்.')
+      .replace(/^Did not attend the sitting\. Call to rebook\.$/i, 'அமர்வுக்கு வரவில்லை. மீண்டும் பதிவு செய்ய அழைக்கவும்.')
+      .replace(/^Asked to reschedule\. Offer new times\.$/i, 'நேரம் மாற்றக் கேட்டார். புதிய நேரம் வழங்கவும்.')
+      .replace(/^(.+?)\s+overdue\. No booking after the reminder\.$/i, '$1 காலாவதியானது. நினைவூட்டலுக்குப் பின் பதிவு இல்லை.')
+      .replace(/^·\s*opened\s+(.+)$/i, '· திறந்தது $1')
       .replace(/^Last (\d+) days$/i, 'கடந்த $1 நாட்கள்')
       .replace(/^See all (\d+)$/i, 'அனைத்தையும் பார் ($1)');
     if (out === trimmed) return text;
@@ -124,7 +171,7 @@ function translatePhrase(text) {
 }
 
 /**
- * Translates visible HTML text nodes into Tamil when lang === 'ta',
+ * Translates visible HTML text nodes and placeholder/title attributes into Tamil when lang === 'ta',
  * skipping scripts, styles, code/pre/textarea blocks, and pure numbers.
  */
 export function translateHtml(htmlStr, lang) {
@@ -134,7 +181,7 @@ export function translateHtml(htmlStr, lang) {
     if (tag) {
       if (/^<(script|style|pre|code|textarea)\b/i.test(tag) && !/\/>$/.test(tag)) skip++;
       else if (/^<\/(script|style|pre|code|textarea)>/i.test(tag)) skip = Math.max(0, skip - 1);
-      return tag;
+      return tag.replace(/\b(placeholder|title)="([^"]+)"/gi, (_a, attr, val) => `${attr}="${translatePhrase(val)}"`);
     }
     if (skip > 0 || !txt) return txt;
     return translatePhrase(txt);

@@ -5,6 +5,7 @@ import * as D from '../domain.js';
 import { guard } from '../middleware.js';
 import { staffPage, pageHead, empty, statusChip, icon, rupees, stat } from '../views/layout.js';
 import { patientSelect, deleteControl } from '../views/components.js';
+import { kpiStrip } from '../views/bento.js';
 import { showDateYear, showDateTime, showLocalDate, localDate, addMonthsDate } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
 import { renderPdf } from '../lib/pdf.js';
@@ -58,12 +59,23 @@ router.get('/billing', guard('billing'), (req, res) => {
   const collected = db.all("SELECT method, SUM(amount) AS n FROM payments WHERE clinic_id = ? AND substr(datetime(created_at, '+330 minutes'), 1, 10) = ? GROUP BY method", clinic.id, today);
   const due = db.get("SELECT COALESCE(SUM(total - paid),0) AS n, COUNT(*) AS c FROM invoices WHERE clinic_id = ? AND status = 'open'", clinic.id);
   const tab = (k, l) => html`<a href="/app/billing?status=${k}" ${filter === k ? raw('aria-current="page"') : ''}>${l}</a>`;
+  const collectedSum = collected.reduce((s, x) => s + x.n, 0);
+  const totalCount = db.get("SELECT COUNT(*) AS c FROM invoices WHERE clinic_id = ? AND status != 'void'", clinic.id).c;
+  const paidCount = Math.max(0, totalCount - due.c);
+  const billKpis = [
+    { label: 'Collected today', value: rupees(collectedSum), delta: collected.map((x) => `${B.METHODS[x.method]} ${rupees(x.n)}`).join(', ') || 'Nothing yet', deltaKind: collectedSum ? 'good' : '', barLabel: 'Paid bills', barPct: totalCount ? Math.round((paidCount / totalCount) * 100) : 100, barColor: 'mint' },
+    { label: 'Still to collect', value: rupees(due.n), delta: `${due.c} open bills`, deltaKind: due.c ? 'bad' : 'good', barLabel: 'Open balance', barPct: due.n + collectedSum ? Math.round((due.n / (due.n + collectedSum)) * 100) : 0, barColor: 'coral', href: '/app/billing?status=open' },
+    { label: 'Paid bills', value: paidCount, delta: `${totalCount} total`, deltaKind: 'good', barLabel: 'Collection completion', barPct: totalCount ? Math.round((paidCount / totalCount) * 100) : 100, barColor: 'lime' }
+  ];
   res.send(staffPage(req, {
     title: t('Billing'),
     body: html`${pageHead(t('Billing'), 'Make bills and record how patients paid.', req.staff.can('settings') ? html`<a class="btn" href="/app/billing/fees">Fee schedule</a>` : '')}
-      <div class="stats">${stat('Collected today', rupees(collected.reduce((s, x) => s + x.n, 0)), collected.map((x) => `${B.METHODS[x.method]} ${rupees(x.n)}`).join(', ') || 'Nothing yet', 'good')}${stat('Still to collect', rupees(due.n), `${due.c} open bills`, due.c ? 'hot' : '')}</div>
-      <details class="panel" style="margin:16px 0" ${req.query.new ? raw('open') : ''}><summary>${icon('plus')} New bill</summary><div style="margin-top:12px">${newBillForm(req, null, servicesOf(clinic.id))}</div></details>
-      <nav class="tabs" aria-label="Filter">${tab('all', 'All')}${tab('open', 'Open')}${tab('paid', 'Paid')}${tab('void', 'Void')}</nav>${invoiceTable(rows)}`
+      ${kpiStrip(billKpis)}
+      <div class="row between" style="margin:18px 0 14px;align-items:center"><nav class="tabs" style="margin:0" aria-label="Filter">${tab('all', 'All')}${tab('open', 'Open')}${tab('paid', 'Paid')}${tab('void', 'Void')}</nav>
+        <a class="btn primary" href="/app/billing?new=1#new-bill">${icon('plus')} New bill</a></div>
+      ${req.query.new ? html`<section id="new-bill" class="panel stack" style="margin-bottom:20px"><div class="b-card-head"><h3>New bill</h3><a class="b-pill-link" href="/app/billing">Close</a></div>${newBillForm(req, null, servicesOf(clinic.id))}</section>`
+        : html`<details id="new-bill" class="panel" style="margin-bottom:18px"><summary>${icon('plus')} New bill</summary><div style="margin-top:14px">${newBillForm(req, null, servicesOf(clinic.id))}</div></details>`}
+      ${invoiceTable(rows)}`
   }));
 });
 router.get('/billing/fees', guard('settings'), (req, res) => {
@@ -133,12 +145,20 @@ router.get('/billing/:id', guard('billing'), (req, res) => {
   res.send(staffPage(req, {
     title: i.number,
     body: html`${pageHead(i.number, html`<a href="/app/patients/${i.patient_id}?tab=billing">${i.pname}</a> · ${showDateYear(i.created_at)}${i.dentist_name ? ` · Dr. ${i.dentist_name}` : ''}`, html`${statusChip(i.status)}<a class="btn" href="/app/billing/${i.id}/pdf" target="_blank" rel="noopener">Print bill</a>`)}
-      <div class="tablewrap"><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Price</th><th class="right">Amount</th></tr></thead><tbody>${i.items.map((l) => html`<tr><td>${l.description}${l.tooth_code ? html` <span class="chip">Tooth ${l.tooth_code}</span>` : ''}</td><td class="right num">${l.qty}</td><td class="right num">${rupees(l.unit_price)}</td><td class="right num">${rupees(l.amount)}</td></tr>`)}</tbody></table></div>
-      <dl class="kv totals"><dt>Subtotal</dt><dd>${rupees(i.subtotal)}</dd><dt>Discount${i.discount_reason ? ` (${i.discount_reason})` : ''}</dt><dd>${rupees(i.discount)}</dd>${i.tax > 0 ? html`<dt>GST / Tax</dt><dd>${rupees(i.tax)}</dd>` : ''}<dt><strong>Total</strong></dt><dd><strong>${rupees(i.total)}</strong></dd><dt>Paid</dt><dd>${rupees(i.paid)}</dd><dt>Balance</dt><dd>${rupees(i.status === 'void' ? 0 : due)}</dd></dl>
-      ${i.note ? html`<p class="muted">${i.note}</p>` : ''}${i.void_reason ? html`<div class="callout">Voided: ${i.void_reason}</div>` : ''}
-      ${i.payments.length ? html`<section class="section"><header><h2>Payments</h2></header><ul class="list">${i.payments.map((y) => html`<li><span>${showDateTime(y.created_at)} · ${B.METHODS[y.method]}${y.receipt_number ? html` · <span class="mono">${y.receipt_number}</span>` : ''}</span><strong class="num">${rupees(y.amount)}</strong></li>`)}</ul></section>` : ''}
-      ${i.status === 'open' ? html`<form method="post" action="/app/billing/${i.id}/pay" class="panel row" style="margin-top:16px;align-items:flex-end"><div class="field"><label for="amt">Amount received (₹)</label><input id="amt" name="amount" type="number" min="1" max="${due}" value="${due}" required></div><div class="field"><label for="mth">Paid by</label><select id="mth" name="method">${Object.entries(B.METHODS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div><button class="btn primary" type="submit">Record payment</button></form>` : ''}
-      <div class="row" style="margin-top:16px">${i.status !== 'void' && i.paid === 0 && req.staff.can('finance') ? html`<details><summary class="btn sm quiet">Void this bill</summary><form method="post" action="/app/billing/${i.id}/void" class="panel stack" style="margin-top:8px"><div class="field"><label for="vr">Reason</label><input id="vr" name="reason" required minlength="5"></div><button class="btn sm" type="submit">Void bill</button></form></details>` : ''}${req.staff.can('delete') ? deleteControl(req, 'invoice', i.id, `bill ${i.number} and its payments`) : ''}</div>`
+      <div class="role-split">
+        <div class="stack">
+          <div class="tablewrap"><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Price</th><th class="right">Amount</th></tr></thead><tbody>${i.items.map((l) => html`<tr><td>${l.description}${l.tooth_code ? html` <span class="chip">Tooth ${l.tooth_code}</span>` : ''}</td><td class="right num">${l.qty}</td><td class="right num">${rupees(l.unit_price)}</td><td class="right num">${rupees(l.amount)}</td></tr>`)}</tbody></table></div>
+          ${i.payments.length ? html`<section class="section" style="margin-top:8px"><header><h2>Payments</h2></header><ul class="list">${i.payments.map((y) => html`<li><span>${showDateTime(y.created_at)} · ${B.METHODS[y.method]}${y.receipt_number ? html` · <span class="mono">${y.receipt_number}</span>` : ''}</span><strong class="num">${rupees(y.amount)}</strong></li>`)}</ul></section>` : ''}
+        </div>
+        <aside class="stack">
+          <div class="panel stack">
+            <dl class="kv totals" style="margin:0"><dt>Subtotal</dt><dd>${rupees(i.subtotal)}</dd><dt>Discount${i.discount_reason ? ` (${i.discount_reason})` : ''}</dt><dd>${rupees(i.discount)}</dd>${i.tax > 0 ? html`<dt>GST / Tax</dt><dd>${rupees(i.tax)}</dd>` : ''}<dt><strong>Total</strong></dt><dd><strong>${rupees(i.total)}</strong></dd><dt>Paid</dt><dd>${rupees(i.paid)}</dd><dt>Balance</dt><dd>${rupees(i.status === 'void' ? 0 : due)}</dd></dl>
+            ${i.note ? html`<p class="muted small">${i.note}</p>` : ''}${i.void_reason ? html`<div class="callout">Voided: ${i.void_reason}</div>` : ''}
+          </div>
+          ${i.status === 'open' ? html`<form method="post" action="/app/billing/${i.id}/pay" class="panel stack"><h3>Record payment</h3><div class="form-grid"><div class="field"><label for="amt">Amount received (₹)</label><input id="amt" name="amount" type="number" min="1" max="${due}" value="${due}" required></div><div class="field"><label for="mth">Paid by</label><select id="mth" name="method">${Object.entries(B.METHODS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div></div><div><button class="btn primary" type="submit">Record payment</button></div></form>` : ''}
+          <div class="row">${i.status !== 'void' && i.paid === 0 && req.staff.can('finance') ? html`<details><summary class="btn sm quiet">Void this bill</summary><form method="post" action="/app/billing/${i.id}/void" class="panel stack" style="margin-top:8px"><div class="field"><label for="vr">Reason</label><input id="vr" name="reason" required minlength="5"></div><button class="btn sm" type="submit">Void bill</button></form></details>` : ''}${req.staff.can('delete') ? deleteControl(req, 'invoice', i.id, `bill ${i.number} and its payments`) : ''}</div>
+        </aside>
+      </div>`
   }));
 });
 router.get('/billing/:id/pdf', guard('billing'), async (req, res) => {
@@ -161,7 +181,12 @@ router.get('/finance', guard('finance'), (req, res) => {
   res.send(staffPage(req, {
     title: t('Income and expenses'),
     body: html`${pageHead(t('Income and expenses'), `${showLocalDate(`${month}-01`).replace(/^\d+ /, '')} · money actually received and spent`, html`<a class="btn" href="/app/finance?month=${shift(-1)}">Previous</a><a class="btn" href="/app/finance?month=${shift(1)}">Next</a><a class="btn" href="/app/finance.csv?month=${month}">Export CSV</a>`)}
-      <div class="stats">${stat('Received', rupees(f.income), 'Payments recorded', 'good')}${stat('Spent', rupees(f.expenses), `${rows.length} expenses`)}${stat('Profit', rupees(f.profit), 'Received minus spent', f.profit < 0 ? 'hot' : 'good')}${stat('To collect', rupees(f.outstanding), 'All open bills')}</div>
+      ${kpiStrip([
+        { label: 'Received', value: rupees(f.income), delta: 'Payments recorded', deltaKind: 'good', barLabel: 'Inflow', barPct: f.income + f.expenses ? Math.round((f.income / (f.income + f.expenses)) * 100) : 100, barColor: 'mint' },
+        { label: 'Spent', value: rupees(f.expenses), delta: `${rows.length} expenses`, barLabel: 'Expense ratio', barPct: f.income + f.expenses ? Math.round((f.expenses / (f.income + f.expenses)) * 100) : 0, barColor: 'lime' },
+        { label: 'Profit', value: rupees(f.profit), delta: 'Received minus spent', deltaKind: f.profit < 0 ? 'bad' : 'good', barLabel: 'Margin', barPct: f.income ? Math.max(0, Math.round((f.profit / f.income) * 100)) : 0, barColor: f.profit < 0 ? 'coral' : 'mint' },
+        { label: 'To collect', value: rupees(f.outstanding), delta: 'All open bills', deltaKind: f.outstanding ? 'bad' : 'good', barLabel: 'Open receivables', barPct: f.outstanding ? 35 : 0, barColor: 'sky', href: '/app/billing?status=open' }
+      ])}
       <section class="section"><header><h2>Last six months</h2><span class="small muted"><span class="key in"></span> received <span class="key out"></span> spent</span></header>
         <div class="bars">${trend.map((x) => html`<div class="bar-row"><span class="mono">${x.month}</span><div class="pair" aria-label="${x.month}: received ${rupees(x.income)}, spent ${rupees(x.expenses)}"><div class="mini"><i class="in" style="width:${(x.income / max) * 100}%"></i><span>${rupees(x.income)}</span></div><div class="mini"><i class="out" style="width:${(x.expenses / max) * 100}%"></i><span>${rupees(x.expenses)}</span></div></div></div>`)}</div></section>
       <section class="section"><header><h2>Expenses</h2></header>

@@ -320,7 +320,11 @@
 
     var clinicEl = document.createElement('div');
     clinicEl.className = 'greet-overlay-clinic';
-    clinicEl.textContent = clinicName;
+    var clinicDot = document.createElement('span');
+    clinicDot.className = 'greet-clinic-dot';
+    clinicDot.setAttribute('aria-hidden', 'true');
+    clinicEl.appendChild(clinicDot);
+    clinicEl.appendChild(document.createTextNode(clinicName));
     card.appendChild(clinicEl);
 
     var titleEl = document.createElement('h2');
@@ -353,11 +357,15 @@
       btn.type = 'button';
       btn.className = 'btn primary big greet-overlay-cta';
       btn.style.setProperty('--cta-delay', (wordCount * 100 + 180) + 'ms');
-      btn.textContent = 'Continue';
+      btn.textContent = 'Continue \u2192';
       btn.addEventListener('click', dismiss);
       card.appendChild(btn);
       setTimeout(function () { if (!dismissed) btn.focus(); }, 100);
     } else {
+      var bar = document.createElement('div');
+      bar.className = 'greet-overlay-bar';
+      bar.innerHTML = '<i></i>';
+      card.appendChild(bar);
       timer = setTimeout(dismiss, 2200);
       overlay.addEventListener('click', dismiss);
     }

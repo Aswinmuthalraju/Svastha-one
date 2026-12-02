@@ -5,7 +5,7 @@ import * as D from '../domain.js';
 import { config } from '../config.js';
 import { guard } from '../middleware.js';
 import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, percent, stat, planAllows } from '../views/layout.js';
-import { splineChartCard } from '../views/bento.js';
+import { splineChartCard, kpiStrip } from '../views/bento.js';
 import { showDateTime, showDateYear, showLocalDate, addDays, nowIso } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
 import { id, slugify } from '../lib/ids.js';
@@ -35,12 +35,17 @@ router.get('/reports', guard('reports'), (req, res) => {
   const branches = role === 'dentist' ? [] : db.all('SELECT c.id, c.name FROM clinics c JOIN memberships m ON m.clinic_id = c.id WHERE m.user_id = ? AND m.role = ? AND m.active = 1 ORDER BY c.name', user.id, role)
     .map((c) => ({ ...c, r: D.report(c.id, since) }));
   const labs = db.get("SELECT COUNT(*) AS total, SUM(status = 'completed') AS done FROM lab_orders WHERE clinic_id = ? AND created_at >= ?", clinic.id, since);
-  const quality = html`<section><header class="label" style="margin-bottom:10px">Treatment quality</header><div class="stats">
-    ${stat('Treatment completion', percent(r.completed, r.started), `${r.completed} of ${r.started} started`)}
-    ${retention ? stat('Post-op flag rate', percent(r.postopsFlagged, r.postopsSent), `${r.postopsFlagged} of ${r.postopsSent} check-ins reported pain or swelling`, r.postopsFlagged ? 'hot' : '') : ''}
-    ${stat('Treatments stopped', r.abandoned, 'Abandoned in this period')}</div></section>`;
-  const money = retention ? html`<section class="section"><header><h2>Recovered revenue</h2></header><div class="stats">
-      ${stat('Recovered revenue', rupees(r.revenue), 'Estimated from your fee per sitting', 'good')}${stat('Sittings recovered', r.sittingsRecovered, 'Missed, unanswered or moved, then completed')}${stat('Recalls converted', r.recallsConverted, `${r.recallsSent} nudges sent`)}${stat('Reminders sent', r.remindersSent, 'Appointments and sittings')}</div>
+  const quality = html`<section><header class="label" style="margin-bottom:10px">Treatment quality</header>${kpiStrip([
+    { label: 'Treatment completion', value: percent(r.completed, r.started), delta: `${r.completed} of ${r.started} started`, barLabel: 'Completion', barPct: r.started ? Math.round((r.completed / r.started) * 100) : 100, barColor: 'mint' },
+    ...(retention ? [{ label: 'Post-op flag rate', value: percent(r.postopsFlagged, r.postopsSent), delta: `${r.postopsFlagged} of ${r.postopsSent} check-ins`, deltaKind: r.postopsFlagged ? 'bad' : 'good', barLabel: 'Flagged', barPct: r.postopsSent ? Math.round((r.postopsFlagged / r.postopsSent) * 100) : 0, barColor: 'coral' }] : []),
+    { label: 'Treatments stopped', value: r.abandoned, delta: 'Abandoned in period', barLabel: 'Drop-off', barPct: r.started ? Math.round((r.abandoned / r.started) * 100) : 0, barColor: 'lime' }
+  ])}</section>`;
+  const money = retention ? html`<section class="section"><header><h2>Recovered revenue</h2></header>${kpiStrip([
+      { label: 'Recovered revenue', value: rupees(r.revenue), delta: 'Estimated', deltaKind: 'good', barLabel: 'Value recovered', barPct: r.revenue ? 75 : 10, barColor: 'mint' },
+      { label: 'Sittings recovered', value: r.sittingsRecovered, delta: 'Completed later', barLabel: 'Recovery', barPct: r.sittingsRecovered ? 65 : 10, barColor: 'lime' },
+      { label: 'Recalls converted', value: r.recallsConverted, delta: `${r.recallsSent} nudges sent`, barLabel: 'Conversion', barPct: r.recallsSent ? Math.round((r.recallsConverted / r.recallsSent) * 100) : 0, barColor: 'sky' },
+      { label: 'Reminders sent', value: r.remindersSent, delta: 'Visits & sittings', barLabel: 'Outreach', barPct: r.remindersSent ? 85 : 10, barColor: 'mint' }
+    ])}
     <div class="two-col" style="margin-top:20px"><div><header class="label" style="margin-bottom:10px">By month</header>
       ${r.monthly.length ? html`<div class="bars">${r.monthly.map((m) => { const w = Math.max(3, m.amount / max * 100); return html`<div class="bar-row"><span class="mono">${m.month}</span><div class="bar"><i style="width:${w}%"></i><span class="${w < 35 ? 'out' : ''}" ${w < 35 ? raw(`style="left:calc(${w}% + 8px)"`) : ''}>${rupees(m.amount)}</span></div></div>`; })}</div>` : empty('Nothing recovered yet', 'The first recovered sitting or recall appears here.')}</div>
       <div><header class="label" style="margin-bottom:10px">How these numbers are counted</header><dl class="kv"><dt>Sitting recovered</dt><dd>It got no reply, was missed or was moved, and was later completed. Counted at that treatment's fee per sitting.</dd><dt>Recall converted</dt><dd>A patient we nudged or listed as lapsed who then came in. Counted at your recall visit fee (${rupees(clinic.fee_recall)}).</dd><dt>Not counted</dt><dd>Patients who simply confirmed. They would likely have come anyway.</dd></dl></div></div></section>`
@@ -49,7 +54,10 @@ router.get('/reports', guard('reports'), (req, res) => {
     <div class="two-col">${branches.length > 1 ? html`<div><header class="label" style="margin-bottom:8px">By branch</header><ul class="list">${branches.map((b) => html`<li><span>${b.name}<br><span class="small muted">${b.r.noShow} of ${b.r.done + b.r.noShow}</span></span>${rateChip(b.r.noShow, b.r.done + b.r.noShow)}</li>`)}</ul></div>` : ''}
       <div><header class="label" style="margin-bottom:8px">By dentist</header>${r.byDentist.length ? html`<ul class="list">${r.byDentist.map((d) => html`<li><span>${d.name}<br><span class="small muted">${d.noShow} of ${d.visits}</span></span>${rateChip(d.noShow, d.visits)}</li>`)}</ul>` : empty('No visits yet', '')}</div>
       <div><header class="label" style="margin-bottom:8px">Repeat no-show patients (2 or more, all time)</header>${r.repeat.length ? html`<ul class="list">${r.repeat.map((p) => html`<li><span><a href="/app/patients/${p.id}?tab=timeline">${p.name}</a><br><span class="small muted mono">${p.phone}</span></span>${chip(`${p.count} no-shows`, 'alert')}</li>`)}</ul><p class="hint">Consider a confirmation call before their next visit.</p>` : empty('None', 'Nobody has missed twice.')}</div></div></section>`;
-  const activity = html`<section class="section"><header><h2>Activity</h2></header><div class="stats">${stat('Appointments', r.appts, `${r.done} completed`)}${stat('Lab orders', labs.total, `${labs.done || 0} completed`)}</div></section>`;
+  const activity = html`<section class="section"><header><h2>Activity</h2></header>${kpiStrip([
+    { label: 'Appointments', value: r.appts, delta: `${r.done} completed`, deltaKind: 'good', barLabel: 'Completed', barPct: r.appts ? Math.round((r.done / r.appts) * 100) : 0, barColor: 'mint' },
+    { label: 'Lab orders', value: labs.total, delta: `${labs.done || 0} completed`, barLabel: 'Published', barPct: labs.total ? Math.round(((labs.done || 0) / labs.total) * 100) : 0, barColor: 'sky' }
+  ])}</section>`;
   res.send(staffPage(req, {
     title: t('Reports'),
     body: html`${pageHead(t('Reports'), clinical ? 'Clinical quality first, then the clinic numbers.' : 'Counted from real reminders and visits.', retention && !clinical ? html`<a class="btn" href="/app/reports.csv?period=${period}">Export CSV</a>` : '')}

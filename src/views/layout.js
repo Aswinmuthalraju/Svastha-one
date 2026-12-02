@@ -249,9 +249,9 @@ export function staffPage(req, { title, body }) {
           <details class="d-pop d-user-pop">
             <summary class="d-user-btn">${html`<span class="d-user-av">${initials(user.name)}</span>`}${roleChip(membership, t)}</summary>
             <div class="d-pop-menu right">
-              <div class="d-pop-head"><strong>${user.name}</strong>${roleChip(membership, t)}</div>
-              <a href="/app/my-settings">${t('My settings')}</a>
-              <form method="post" action="/logout"><button class="d-pop-logout" type="submit">${icon('out')} <span>${t('Sign out')}</span></button></form>
+              <div class="d-pop-head"><span class="d-user-av">${initials(user.name)}</span><div class="d-pop-who"><strong>${user.name}</strong>${roleChip(membership, t)}</div></div>
+              <a href="/app/my-settings">${icon('settings')}<span>${t('My settings')}</span></a>
+              <form method="post" action="/logout"><button class="d-pop-logout" type="submit">${icon('out')}<span>${t('Sign out')}</span></button></form>
             </div>
           </details>
           <details class="d-pop d-mobile-nav">

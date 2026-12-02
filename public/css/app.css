@@ -551,16 +551,27 @@ body.qdragging { cursor: grabbing; }
   pointer-events: none;
 }
 .greet-overlay-card {
-  width: min(780px, 100%);
+  width: min(720px, 100%);
   text-align: center;
   display: grid;
   justify-items: center;
+<<<<<<< HEAD
   gap: 16px;
   padding: 32px 20px;
   border-radius: 16px;
   background: rgba(248, 250, 250, 0.78);
   border: 1px solid rgba(197, 209, 214, 0.85);
   box-shadow: 0 24px 60px rgba(14, 30, 39, 0.08);
+=======
+  gap: 18px;
+  padding: 44px 36px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.80);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  backdrop-filter: blur(26px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 28px 70px rgba(17, 20, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+>>>>>>> 99f09cd (fix(ui,billing,i18n): redesign billing and greeting card, fix user menu, remove old borders, and expand Tamil translation)
   transform: scale(1);
   transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1), opacity 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -568,8 +579,24 @@ body.qdragging { cursor: grabbing; }
   transform: scale(0.84) translateY(-10px);
   opacity: 0;
 }
+<<<<<<< HEAD
 .greet-overlay-clinic { font-family: var(--f-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .greet-overlay-title { font-family: var(--f-display); font-size: clamp(28px, 5.5vw, 60px); font-weight: 600; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); }
+=======
+.greet-overlay-clinic {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(244, 245, 244, 0.88);
+  border: 1px solid rgba(17, 20, 19, 0.08);
+  font-size: 13px; font-weight: 700; color: #111413;
+}
+.greet-clinic-dot { width: 8px; height: 8px; border-radius: 50%; background: #1EC98B; box-shadow: 0 0 0 3px rgba(30, 201, 139, 0.22); }
+.greet-overlay-title { font-family: var(--f-display); font-size: clamp(34px, 5.4vw, 58px); font-weight: 500; line-height: 1.08; letter-spacing: -0.03em; color: #111413; }
+.greet-overlay-cta { background: #111413 !important; border-color: #111413 !important; color: #FFFFFF !important; border-radius: 999px !important; }
+.greet-overlay-bar { width: min(220px, 70%); height: 4px; border-radius: 999px; background: rgba(17, 20, 19, 0.08); overflow: hidden; margin-top: 4px; }
+.greet-overlay-bar > i { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #D4E82C, #1EC98B); transform-origin: left center; animation: greetBar 2.1s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes greetBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+>>>>>>> 99f09cd (fix(ui,billing,i18n): redesign billing and greeting card, fix user menu, remove old borders, and expand Tamil translation)
 .greet-overlay-sub {
   font-size: 17px; color: var(--muted);
   opacity: 0; transform: translateY(8px);
@@ -880,14 +907,21 @@ body.d-app-body {
 }
 .d-pop-menu.right { left: auto; right: 0; }
 .d-pop-menu a, .d-pop-logout {
-  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-  padding: 7px 12px; border-radius: 10px; border: 0; background: transparent;
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 8px 12px; border-radius: 10px; border: 0; background: transparent;
   color: #111413; font: 600 13px var(--f-body); text-decoration: none; cursor: pointer;
 }
 .d-pop-menu a svg, .d-pop-logout svg { width: 15px; height: 15px; flex: none; }
-.d-pop-menu a:hover, .d-pop-logout:hover { background: rgba(17, 20, 19, 0.06); }
+.d-pop-menu a:hover { background: rgba(17, 20, 19, 0.06); }
+.d-pop-logout:hover { background: #FCEAE8; color: #C53929; }
 .d-pop-menu a[aria-current="page"] { background: #111413; color: #FFFFFF; }
-.d-pop-head { padding: 8px 12px; border-bottom: 1px solid rgba(17, 20, 19, 0.08); margin-bottom: 4px; display: grid; gap: 4px; }
+.d-pop-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px 10px; border-bottom: 1px solid rgba(17, 20, 19, 0.08); margin-bottom: 4px;
+}
+.d-pop-who { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.d-pop-who strong { font-size: 13.5px; color: #111413; white-space: nowrap; }
+.d-pop-who .role-chip { width: fit-content; }
 .d-user-btn {
   display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px 3px 4px;
   border-radius: 999px; cursor: pointer; list-style: none;
@@ -1200,7 +1234,24 @@ body.d-app-body .call-card:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 22px rgba(17, 20, 19, 0.06);
 }
-body.d-app-body .call-card.urgent { border-left: 4px solid #EF4444; }
+body.d-app-body .stat.good, body.d-app-body .stat.hot { box-shadow: none; }
+body.d-app-body .stats { border: 1px solid rgba(255, 255, 255, 0.9); }
+body.d-app-body .call-card.urgent { background: rgba(252, 234, 232, 0.58); border: 1px solid rgba(239, 68, 68, 0.25); }
+.greet-card {
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: 24px;
+  padding: 22px;
+  box-shadow: 0 20px 50px rgba(17, 20, 19, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  display: grid;
+  gap: 14px;
+}
+.greet-info-list > div {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 11px 14px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.85); background: rgba(231, 247, 238, 0.45);
+}
 
 body.d-app-body .qcol {
   border-radius: 22px;
