@@ -1,142 +1,886 @@
-/* Standalone Patient Portal enhancements — calm, soothing light companion UI */
+/* Patient Portal — warm sand & pastel bento design (light mode only) */
+
 body.patient,
-body.patient-auth {
-  background-color: #F4F7F8;
-  background-image:
-    radial-gradient(60% 50% at 15% 10%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
-    radial-gradient(50% 45% at 85% 90%, rgba(11, 102, 99, 0.08), transparent 70%);
+body.patient-auth,
+body.greet-page {
+  --pt-bg: #F5F5F7;
+  --pt-sand: #E9E2D8;
+  --pt-sand-soft: #EDE7E0;
+  --pt-lavender: #C8CCFC;
+  --pt-lavender-soft: #D6D9FD;
+  --pt-mustard: #E8DC88;
+  --pt-sage: #C6DCD3;
+  --pt-ink: #111413;
+  --pt-muted: #6A6B6E;
+  --pt-card: #FFFFFF;
+  --pt-shadow: 0 8px 24px rgba(17, 20, 19, 0.05);
+  --pt-shadow-lg: 0 14px 36px rgba(17, 20, 19, 0.11);
+  background: linear-gradient(180deg, #EDE7E0 0%, #F5F5F7 240px) fixed;
+  color: var(--pt-ink);
 }
 
 body.patient .pa {
-  max-width: 720px;
-  padding: 20px 20px 104px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 16px 104px;
 }
 
+body.patient main#main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- Top Header ---------- */
 body.patient .pa-head {
-  background: rgba(255, 255, 255, 0.85);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px 16px;
+  border-bottom: 0;
+}
+
+body.patient .pa-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+body.patient .pa-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--pt-ink);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(17, 20, 19, 0.12);
+}
+
+body.patient .pa-welcome {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+body.patient .pa-welcome small {
+  font-size: 0.78rem;
+  color: var(--pt-muted);
+  line-height: 1.2;
+}
+
+body.patient .pa-welcome strong {
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.patient .pa-page-title {
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: center;
+  margin: 0;
+}
+
+body.patient .pa-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+body.patient .pa-circle-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--pt-sand);
+  color: var(--pt-ink);
+  display: grid;
+  place-items: center;
+  border: 0;
+  text-decoration: none;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+body.patient .pa-circle-btn:hover {
+  background: #E0D7CA;
+}
+
+body.patient .pa-circle-btn:active {
+  transform: scale(0.95);
+}
+
+body.patient .pa-circle-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+body.patient .pa-bell-dot {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #D9483B;
+  box-shadow: 0 0 0 2px var(--pt-sand);
+}
+
+/* Bell popover */
+body.patient .pa-pop {
+  position: relative;
+}
+
+body.patient .pa-pop > summary {
+  list-style: none;
+}
+
+body.patient .pa-pop > summary::-webkit-details-marker {
+  display: none;
+}
+
+body.patient .pa-pop-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: min(300px, calc(100vw - 32px));
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: var(--pt-shadow-lg);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform-origin: top right;
+  animation: ptPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+body.patient .pa-pop-menu h4 {
+  margin: 0 0 2px;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--pt-muted);
+}
+
+body.patient .pa-pop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: 14px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 10px rgba(14, 30, 39, 0.04);
-  gap: 14px;
+  background: var(--pt-bg);
+  color: var(--pt-ink);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+body.patient .pa-pop-item:hover {
+  background: var(--pt-sand-soft);
+}
+
+/* Desktop top navigation (>= 1100px) */
+body.patient .pa-top-nav {
+  display: none;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+body.patient .pa-top-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--pt-muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+body.patient .pa-top-nav a svg {
+  width: 17px;
+  height: 17px;
+}
+
+body.patient .pa-top-nav a[aria-current="page"] {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+}
+
+body.patient .pa-clinic-pill {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 0;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--pt-ink);
+  box-shadow: 0 2px 8px rgba(17, 20, 19, 0.05);
+}
+
+/* ---------- Floating Bottom Pill Dock (< 1100px) ---------- */
+body.patient .pa-nav {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 28px), 420px);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: 8px 10px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 0;
+  box-shadow: var(--pt-shadow-lg);
+  z-index: 30;
+}
+
+body.patient .pa-nav a {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  color: var(--pt-muted);
+  text-decoration: none;
+  transition: transform 0.16s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+body.patient .pa-nav a svg {
+  width: 21px;
+  height: 21px;
+}
+
+body.patient .pa-nav a span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+body.patient .pa-nav a:active {
+  transform: scale(0.92);
+}
+
+body.patient .pa-nav a[aria-current="page"] {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+  box-shadow: 0 6px 14px rgba(17, 20, 19, 0.22);
+}
+
+/* ---------- Family Member Switcher ---------- */
+body.patient .pa-who-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+body.patient .pa-who-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--pt-sand-soft);
+  color: var(--pt-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+body.patient .pa-who-pill.active {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+}
+
+/* ---------- Search / Quick Jump Pill ---------- */
+body.patient .pa-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--pt-card);
+  border-radius: 999px;
+  padding: 6px 8px 6px 16px;
+  box-shadow: var(--pt-shadow);
+}
+
+body.patient .pa-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.92rem;
+  color: var(--pt-ink);
+  outline: none;
+}
+
+body.patient .pa-search-bar input::placeholder {
+  color: var(--pt-muted);
+}
+
+body.patient .pa-search-go {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--pt-bg);
+  color: var(--pt-ink);
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+body.patient .pa-search-go svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Warm Sand Hero Status Card ---------- */
+body.patient .pa-hero-sand {
+  background: var(--pt-sand);
+  border-radius: 22px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 6px 20px rgba(17, 20, 19, 0.04);
+}
+
+body.patient .pa-hero-sand h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+body.patient .pa-hero-sand p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #55524D;
+}
+
+body.patient .pa-stat-chips {
+  display: flex;
   flex-wrap: wrap;
+  gap: 8px;
 }
-body.patient .pa-head .brand { min-width: 0; }
-body.patient .pa-head select { max-width: 180px; }
 
-/* Mobile & Tablet (Phone + iPad up to 1099px): shared bottom tab bar, reorganized to fill tablet space */
-.pa-top-nav { display: none; }
-.pa-home-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+body.patient .pa-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--pt-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
 
-@media (min-width: 720px) and (max-width: 1099px) {
+/* ---------- Section Heading ---------- */
+body.patient .pa-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+body.patient .pa-sec-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+body.patient .pa-sec-head a {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--pt-muted);
+  text-decoration: none;
+}
+
+/* ---------- 2x2 Pastel Quick Actions Bento ---------- */
+body.patient .pa-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body.patient .pa-bento-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 122px;
+  padding: 15px;
+  border-radius: 20px;
+  text-decoration: none;
+  color: var(--pt-ink);
+  box-shadow: 0 6px 18px rgba(17, 20, 19, 0.04);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+body.patient .pa-bento-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--pt-shadow);
+}
+
+body.patient .pa-bento-tile:active {
+  transform: scale(0.97);
+}
+
+body.patient .bento-lavender { background: var(--pt-lavender); }
+body.patient .bento-sand { background: var(--pt-sand); }
+body.patient .bento-mustard { background: var(--pt-mustard); }
+body.patient .bento-sage { background: var(--pt-sage); }
+
+body.patient .pa-bento-tile strong {
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+body.patient .pa-bento-tile small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: rgba(17, 20, 19, 0.68);
+  line-height: 1.3;
+}
+
+body.patient .pa-bento-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+body.patient .pa-bento-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.45);
+  display: grid;
+  place-items: center;
+}
+
+body.patient .pa-bento-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.patient .pa-bento-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(17, 20, 19, 0.1);
+  display: grid;
+  place-items: center;
+}
+
+body.patient .pa-bento-arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- Lavender Highlight Banner (Screen 2 & 3) ---------- */
+body.patient .pa-banner-lavender {
+  background: var(--pt-lavender);
+  border-radius: 20px;
+  padding: 15px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 6px 18px rgba(17, 20, 19, 0.04);
+}
+
+body.patient .pa-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+body.patient .pa-banner-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+body.patient .pa-banner-ico svg {
+  width: 19px;
+  height: 19px;
+}
+
+body.patient .pa-banner-lavender strong {
+  display: block;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+body.patient .pa-banner-lavender small {
+  display: block;
+  font-size: 0.8rem;
+  color: rgba(17, 20, 19, 0.72);
+}
+
+/* ---------- Segmented Filter Pills (Screen 2) ---------- */
+body.patient .pa-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+
+body.patient .pa-filter-pill {
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 16px;
+  background: var(--pt-sand-soft);
+  color: var(--pt-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+body.patient .pa-filter-pill:active {
+  transform: scale(0.96);
+}
+
+body.patient .pa-filter-pill.is-active {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+}
+
+/* ---------- White Borderless Cards & Lists ---------- */
+body.patient .panel,
+body.patient .pa-list-card,
+body.patient .pa-activity-card {
+  background: var(--pt-card);
+  border: 0;
+  border-radius: 22px;
+  padding: 16px;
+  box-shadow: var(--pt-shadow);
+}
+
+body.patient .pa-list-card {
+  padding: 6px 14px;
+}
+
+body.patient .pa-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 2px;
+  border-bottom: 1px solid rgba(17, 20, 19, 0.06);
+}
+
+body.patient .pa-list-row:last-child {
+  border-bottom: 0;
+}
+
+body.patient .pa-row-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+body.patient .pa-row-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--pt-bg);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--pt-ink);
+}
+
+body.patient .pa-row-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+body.patient .pa-row-text {
+  min-width: 0;
+}
+
+body.patient .pa-row-text strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+body.patient .pa-row-text small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--pt-muted);
+  margin-top: 2px;
+}
+
+body.patient .pa-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Pastel Dot Status Pill */
+body.patient .pa-dot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+body.patient .pa-dot-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+body.patient .pa-dot-pill.ok { background: #DDF3E8; color: #16653E; }
+body.patient .pa-dot-pill.alert { background: #FBE2E0; color: #A62B22; }
+body.patient .pa-dot-pill.warn { background: #F9F0C7; color: #8A6108; }
+body.patient .pa-dot-pill.accent { background: #E3E5FD; color: #2D358A; }
+body.patient .pa-dot-pill.sand { background: var(--pt-sand-soft); color: #55524D; }
+
+/* ---------- Screen 3 Prompt Rows & 4-Square Quick Strip ---------- */
+body.patient .pa-prompt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+body.patient .pa-prompt-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--pt-bg);
+  color: var(--pt-ink);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 550;
+}
+
+body.patient .pa-quick-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.patient .pa-quick-sq {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 6px;
+  border-radius: 18px;
+  text-decoration: none;
+  color: var(--pt-ink);
+  font-size: 0.74rem;
+  font-weight: 650;
+  text-align: center;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+body.patient .pa-quick-sq:active {
+  transform: scale(0.95);
+}
+
+body.patient .pa-quick-sq svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* ---------- Buttons & Odontogram override ---------- */
+body.patient .btn.primary,
+body.patient-auth .btn.primary,
+body.greet-page .btn.primary {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+  border: 0;
+  border-radius: 999px;
+}
+
+body.patient .btn.quiet,
+body.patient .btn {
+  border-radius: 999px;
+}
+
+body.patient .seg {
+  border-radius: 999px;
+  background: var(--pt-sand-soft);
+  border: 0;
+  padding: 3px;
+}
+
+body.patient .seg a {
+  border-radius: 999px;
+}
+
+body.patient .seg a[aria-current="page"] {
+  background: var(--pt-ink);
+  color: #FFFFFF;
+}
+
+body.patient .odontogram-wrap {
+  border-radius: 22px;
+  border: 0;
+  box-shadow: var(--pt-shadow);
+}
+
+body.patient .big-time {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 4px 0 0;
+}
+
+/* ---------- Greeting & Auth alignment ---------- */
+body.greet-page .greet-topbar,
+body.greet-page .greet-card,
+body.patient-auth .auth-card .panel {
+  background: var(--pt-card);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: var(--pt-shadow);
+}
+
+body.greet-page .greet-hero {
+  background: var(--pt-sand);
+  border: 0;
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: var(--pt-shadow);
+}
+
+/* ---------- Tablet / iPad (720px–1099px) ---------- */
+@media (min-width: 720px) {
   body.patient .pa {
-    max-width: 920px;
-    padding: 22px 24px 104px;
+    padding: 20px 24px 108px;
   }
-  .pa-home-grid { grid-template-columns: 1fr 1fr; gap: 18px; }
-  body.patient .pa-nav {
-    max-width: 760px;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: 12px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 6px 10px;
-  }
-  body.patient .pa-nav a {
-    min-height: 48px;
-    flex-direction: row;
-    gap: 8px;
-    font-size: 13.5px;
+  body.patient .pa-home-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
   }
 }
 
-/* Laptop & Desktop (1100px+): hide bottom bar, show top header navigation */
+/* ---------- Desktop (>= 1100px): top nav, hide bottom dock ---------- */
 @media (min-width: 1100px) {
   body.patient .pa {
-    max-width: 1160px;
-    padding: 24px 32px 56px;
+    padding: 24px 32px 48px;
+  }
+  body.patient .pa-top-nav {
+    display: inline-flex;
   }
   body.patient .pa-nav {
     display: none;
   }
-  .pa-top-nav {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin-left: auto;
+}
+
+/* ---------- Animations ---------- */
+@keyframes ptFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
-  .pa-top-nav a {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 40px;
-    padding: 7px 12px;
-    border-radius: 9px;
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--ink);
-    text-decoration: none;
-    transition: background-color 150ms ease, color 150ms ease;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
-  .pa-top-nav a:hover { background: var(--sunk); }
-  .pa-top-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); }
-  .pa-top-nav a svg { width: 16px; height: 16px; }
-  .pa-home-grid { grid-template-columns: 1fr 1fr; gap: 22px; }
 }
 
-body.patient .panel,
-body.patient-auth .panel {
-  border-radius: 14px;
-  border: 1px solid rgba(197, 209, 214, 0.9);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 6px 22px rgba(14, 30, 39, 0.05);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease;
+@keyframes ptPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
-body.patient .panel.focus {
-  border-color: var(--accent);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 12%, transparent);
+body.patient .pa-hero-sand,
+body.patient .pa-bento-tile,
+body.patient .pa-banner-lavender,
+body.patient .pa-list-card,
+body.patient .pa-activity-card,
+body.patient .panel {
+  animation: ptFadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-body.patient .pa-nav {
-  background: rgba(255, 255, 255, 0.92);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border-top: 1px solid var(--line);
-  box-shadow: 0 -6px 24px rgba(14, 30, 39, 0.05);
-}
-
-body.patient .pa-nav a {
-  border-radius: 10px;
-  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
-}
-
-body.patient .pa-nav a[aria-current="page"] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  box-shadow: none;
-}
-
-body.patient main > *,
-body.patient-auth .auth-card {
-  animation: ptFadeIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes ptFadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+body.patient .pa-bento-tile:nth-child(2) { animation-delay: 0.04s; }
+body.patient .pa-bento-tile:nth-child(3) { animation-delay: 0.08s; }
+body.patient .pa-bento-tile:nth-child(4) { animation-delay: 0.12s; }
 
 @media (prefers-reduced-motion: reduce) {
-  body.patient main > *,
-  body.patient-auth .auth-card,
+  body.patient .pa-hero-sand,
+  body.patient .pa-bento-tile,
+  body.patient .pa-banner-lavender,
+  body.patient .pa-list-card,
+  body.patient .pa-activity-card,
   body.patient .panel,
-  body.patient .pa-nav a {
+  body.patient .pa-pop-menu,
+  body.patient .pa-nav a,
+  body.patient .pa-circle-btn {
     animation: none;
     transition: none;
   }
