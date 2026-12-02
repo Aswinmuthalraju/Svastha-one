@@ -98,7 +98,14 @@ export const TA = {
   'You have no upcoming visit.': 'அடுத்த வருகை எதுவும் இல்லை.', 'Book a visit': 'சந்திப்பைப் பதிவு செய்', 'Change or cancel': 'மாற்று அல்லது ரத்து செய்',
   'Treatment plan': 'சிகிச்சைத் திட்டம்', 'Routine care': 'வழக்கமான பராமரிப்பு', 'Forms to sign': 'கையொப்பமிட வேண்டிய படிவங்கள்',
   'Read and sign': 'படித்து கையொப்பமிடு', 'Open file': 'கோப்பைத் திற', 'Your data': 'உங்கள் தரவு', 'WhatsApp messages': 'WhatsApp செய்திகள்',
-  'Download my data': 'என் தரவைப் பதிவிறக்கு', 'Delete my data': 'என் தரவை நீக்கு', Language: 'மொழி', Upcoming: 'வரவிருப்பவை', Earlier: 'முந்தையவை'
+  'Download my data': 'என் தரவைப் பதிவிறக்கு', 'Delete my data': 'என் தரவை நீக்கு', Language: 'மொழி', Upcoming: 'வரவிருப்பவை', Earlier: 'முந்தையவை',
+  'Paid in full': 'முழுவதும் செலுத்தப்பட்டது', 'Due balance': 'நிலுவைத் தொகை', 'Teeth noted': 'குறிக்கப்பட்ட பற்கள்',
+  'Latest prescription': 'சமீபத்திய மருந்துச் சீட்டு', 'Billing summary': 'கட்டணச் சுருக்கம்', 'Total billed': 'மொத்தக் கட்டணம்',
+  'Call clinic': 'மருத்துவமனையை அழை', 'Share booking link': 'பதிவு இணைப்பைப் பகிர்',
+  'How do I reschedule my visit?': 'என் வருகையை எப்படி மாற்றுவது?',
+  'Where are my X-rays & prescriptions?': 'என் X-ray மற்றும் மருந்துச் சீட்டுகள் எங்கே?',
+  'How do WhatsApp reminders work?': 'WhatsApp நினைவூட்டல்கள் எப்படி வேலை செய்கின்றன?',
+  'Who can view my dental records?': 'என் பல் மருத்துவப் பதிவுகளை யார் பார்க்கலாம்?'
 };
 
 export const translator = (lang) => (s) => (lang === 'ta' ? TA[s] || s : s);
