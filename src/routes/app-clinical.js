@@ -212,8 +212,8 @@ export function teethTab(req, p) {
   const fees = Billing.listFeeSchedule(clinic.id).filter((f) => f.item_type === 'treatment');
   const arches = Teeth.ARCHES[dentition];
 
-  return html`<div class="row between" style="margin-bottom:12px"><nav class="seg" aria-label="Dentition"><a href="/app/patients/${p.id}?tab=teeth" ${primary ? '' : raw('aria-current="page"')}>Adult (32)</a><a href="/app/patients/${p.id}?tab=teeth&set=primary" ${primary ? raw('aria-current="page"') : ''}>Primary (20)</a></nav><span class="small muted">3D Odontogram (FDI). Missing teeth appear as ghost outlines for planning.</span></div>
-    ${odontogramWidget({ payload, picked, baseUrl: base, forPatient: false })}
+  return html`<div class="row between" style="margin-bottom:12px"><nav class="seg" aria-label="Dentition"><a href="/app/patients/${p.id}?tab=teeth" ${primary ? '' : raw('aria-current="page"')}">${req.t('Adult')} (32)</a><a href="/app/patients/${p.id}?tab=teeth&set=primary" ${primary ? raw('aria-current="page"') : ''}>${req.t('Primary')} (20)</a></nav><span class="small muted">3D Odontogram (FDI). Missing teeth appear as ghost outlines for planning.</span></div>
+    ${odontogramWidget({ payload, picked, baseUrl: base, forPatient: false, t: req.t })}
 
     ${can('clinical') ? html`<details class="panel" style="margin-top:16px"><summary>${icon('plus')} Add an extra (supernumerary) tooth</summary>
       <form method="post" action="/app/patients/${p.id}/teeth/extra" class="form-grid" style="margin-top:12px;align-items:end">

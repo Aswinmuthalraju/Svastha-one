@@ -262,18 +262,55 @@ test('personal settings: every role changes its own password and other sessions 
   }
 });
 
-test('Tamil screens follow the viewer, not the patient', async () => {
+test('Tamil screens follow the viewer, not the patient, and revert cleanly to English', async () => {
   const { clinic } = makeClinic();
   const desk = person(clinic, 'front_desk');
   const web = await session(desk.email);
-  assert.doesNotMatch((await web.get('/app')).text_, /<html lang="ta"/);
+  const stripToggle = (htmlText) => htmlText
+    .replace(/<form method="post" action="\/lang"[\s\S]*?<\/form>/g, '')
+    .replace(/<option value="ta"[^>]*>தமிழ்<\/option>/g, '');
+
+  // Starts in English
+  const enInit = await web.get('/app');
+  assert.match(enInit.text_, /<html lang="en"/);
+  assert.match(enInit.headers.get('cache-control') || '', /no-store/);
+  assert.match(enInit.headers.get('vary') || '', /Cookie/i);
+  assert.match(enInit.text_, /<script type="application\/json" id="sv-i18n">\{\}<\/script>/);
+
+  // Switch to Tamil
   await web.post('/lang', { lang: 'ta', back: '/app' });
-  const page = (await web.get('/app')).text_;
-  assert.match(page, /<html lang="ta"/);
-  assert.match(page, /இன்று/);
-  assert.match(page, /draft awaiting native speaker review/);
+  const taToday = (await web.get('/app')).text_;
+  assert.match(taToday, /<html lang="ta"/);
+  assert.match(taToday, /இன்று/);
+  assert.match(taToday, /draft awaiting native speaker review/);
+  assert.match(taToday, /<script type="application\/json" id="sv-i18n">\{[^}]+\}<\/script>/);
+  assert.match((await web.get('/app/queue')).text_, /வரிசை/);
+  assert.match((await web.get('/nonexistent-page-404')).text_, /பக்கம் கிடைக்கவில்லை/);
+
+  // Switch back to English (and verify open-redirect guard)
   const off = await web.post('/lang', { lang: 'en', back: '//evil.example' });
   assert.doesNotMatch(off.headers.get('location'), /evil/);
+  for (const url of ['/app', '/app/queue', '/app/my-settings', '/nonexistent-page-404']) {
+    const res = await web.get(url);
+    assert.match(res.text_, /<html lang="en"/, `${url} should revert to lang="en"`);
+    assert.match(res.text_, /<script type="application\/json" id="sv-i18n">\{\}<\/script>/, `${url} should clear client i18n`);
+    assert.doesNotMatch(stripToggle(res.text_), /[\u0B80-\u0BFF]/, `${url} should have no leftover Tamil text`);
+  }
+
+  // Patient Portal EN -> TA -> EN
+  const pt = makePatient(clinic, { name: 'Meena', phone: '9840000777', lang: 'ta' });
+  const pweb = await session(null, ptBase);
+  const code = (await pweb.post('/p/login', { phone: pt.phone })).text_;
+  const otp = db.get('SELECT code_hash FROM patient_otps WHERE phone = ?', pt.phone);
+  assert.ok(otp);
+  await pweb.post('/lang', { lang: 'ta', back: '/' });
+  const ptGreetTa = (await pweb.get('/')).text_;
+  assert.match(ptGreetTa, /<html lang="ta"/);
+  assert.match(ptGreetTa, /நோயாளி தளம்/);
+  await pweb.post('/lang', { lang: 'en', back: '/' });
+  const ptGreetEn = (await pweb.get('/')).text_;
+  assert.match(ptGreetEn, /<html lang="en"/);
+  assert.doesNotMatch(stripToggle(ptGreetEn), /[\u0B80-\u0BFF]/, 'Patient portal should have no leftover Tamil text');
 });
 
 test('owner summaries go out once', async () => {

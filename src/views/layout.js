@@ -1,7 +1,7 @@
 import { html, raw, esc } from '../lib/html.js';
 import * as db from '../db.js';
 import { ROLE_LABEL, planAllows, homeFor } from '../lib/roles.js';
-import { translator, tamilAvailable, UI_LANGS, translateHtml } from '../lib/i18n.js';
+import { translator, tamilAvailable, UI_LANGS, translateHtml, clientTranslations } from '../lib/i18n.js';
 import { localDate, localToIso, addDaysDate, showTime } from '../lib/dates.js';
 import { config } from '../config.js';
 
@@ -46,12 +46,13 @@ const P = {
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
 
-const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=7">';
+const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=10">';
 const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">';
 const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#F4F5F4">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
 
 export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
-  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=5" defer></script>') : ''}</body></html>`;
+  const i18nJson = scripts ? JSON.stringify(clientTranslations(lang)).replace(/</g, '\\u003c') : '';
+  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw(`<script type="application/json" id="sv-i18n">${i18nJson}</script><script src="/js/app.js?v=6" defer></script>`) : ''}</body></html>`;
   return translateHtml(rendered, lang);
 }
 
@@ -280,9 +281,9 @@ export function greetingPage({ title, body, lang = 'en', clinic = null, head = '
   return document_({ title, lang, head, bodyClass: `greet-page ${accentClass(clinic)}`, body: html`${draftNote(lang)}${body}` });
 }
 
-export function publicPage({ title, description = '', head = '', body, nav = '', clinic = null }) {
+export function publicPage({ title, lang = 'en', description = '', head = '', body, nav = '', clinic = null }) {
   return document_({
-    title, bodyClass: accentClass(clinic),
+    title, lang, bodyClass: accentClass(clinic),
     head: (description ? `<meta name="description" content="${esc(description)}">` : '') + head,
     body: html`<div class="pub">${nav}<main id="main">${body}</main></div>`
   });
@@ -299,10 +300,10 @@ export function patientPage(req, { title, body, tab = '', clinic = null, patient
   const bellPop = html`<details class="pa-pop"><summary class="pa-circle-btn" aria-label="${t('Notifications')}">${icon('bell')}${alerts.length ? html`<span class="pa-bell-dot" aria-hidden="true"></span>` : ''}</summary>
     <div class="pa-pop-menu"><h4>${t('Notifications')}</h4>${alerts.length ? alerts.map((a) => html`<a class="pa-pop-item" href="${a.href}"><span>${a.label}</span>${icon('arrowUpRight')}</a>`) : html`<p class="small muted" style="margin:4px 0">${t('No new reminders')}</p>`}</div></details>`;
   return document_({
-    title: `${title} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
+    title: `${t(title)} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
     head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=4"><meta name="apple-mobile-web-app-capable" content="yes">',
     body: html`<div class="pa"><header class="pa-head">${leftHead}${topNav}<div class="pa-head-right">${req.patientClinics?.length > 1
-      ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">Clinic</label><select id="pc" name="clinicId" class="pa-clinic-pill" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
+      ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">${t('Clinic')}</label><select id="pc" name="clinicId" class="pa-clinic-pill" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
       : ''}${bellPop}</div></header>
       <main id="main">${flashBox(req)}${draftNote(req.lang)}${body}</main></div>
       <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" aria-label="${t(label)}" title="${t(label)}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`
