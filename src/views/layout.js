@@ -38,6 +38,9 @@ const P = {
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM5 21v-1a7 7 0 0114 0v1',
   bell: 'M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0',
   search: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.35-4.35',
+  arrowLeft: 'M19 12H5M12 19l-7-7 7-7',
+  arrowUpRight: 'M7 17L17 7M7 7h10v10',
+  sparkle: 'M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7z',
   chevDown: 'M6 9l6 6 6-6',
   tooth: 'M7 4c-2 0-3 2-3 4.5 0 3 1.5 5 2 8 .4 2.5 1 4.5 2 4.5s1.5-2.5 2.5-4.5c.4-.8 2.6-.8 3 0 1 2 1.5 4.5 2.5 4.5s1.6-2 2-4.5c.5-3 2-5 2-8C20 6 19 4 17 4c-1.8 0-3 1-5 1S8.8 4 7 4z'
 };
@@ -273,8 +276,8 @@ export function authPage({ title, body, lang = 'en', clinic = null, wide = false
   return document_({ title, lang, head, bodyClass: `${bodyClass} ${accentClass(clinic)}`.trim(), body: html`<main id="main" class="center-page"><div class="auth-card ${wide ? 'wide' : ''}"><a class="brand" href="/">Svastha One</a>${draftNote(lang)}${body}</div></main>` });
 }
 
-export function greetingPage({ title, body, lang = 'en', clinic = null }) {
-  return document_({ title, lang, bodyClass: `greet-page ${accentClass(clinic)}`, body: html`${draftNote(lang)}${body}` });
+export function greetingPage({ title, body, lang = 'en', clinic = null, head = '' }) {
+  return document_({ title, lang, head, bodyClass: `greet-page ${accentClass(clinic)}`, body: html`${draftNote(lang)}${body}` });
 }
 
 export function publicPage({ title, description = '', head = '', body, nav = '', clinic = null }) {
@@ -285,18 +288,24 @@ export function publicPage({ title, description = '', head = '', body, nav = '',
   });
 }
 
-export function patientPage(req, { title, body, tab = '', clinic = null }) {
+export function patientPage(req, { title, body, tab = '', clinic = null, patient = null, alerts = [] }) {
   const t = req.t;
   const tabs = [['/p', 'Home', 'home', 'home'], ['/p/teeth', 'My Teeth', 'tooth', 'teeth'], ['/p/appointments', 'Visits', 'calendar', 'appointments'], ['/p/records', 'Records', 'file', 'records'], ['/p/privacy', 'Privacy', 'shield', 'privacy']];
   const topNav = html`<nav class="pa-top-nav" aria-label="Main navigation">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`;
+  const pName = patient?.name || req.patientClinic?.name || 'Svastha One';
+  const leftHead = tab === 'home'
+    ? html`<div class="pa-head-left"><div class="pa-avatar" aria-hidden="true">${initials(pName)}</div><div class="pa-welcome"><small>${t('Welcome Back')}</small><strong>${pName}</strong></div></div>`
+    : html`<a class="pa-circle-btn" href="/p" aria-label="${t('Back')}">${icon('arrowLeft')}</a><h1 class="pa-page-title">${t(title)}</h1>`;
+  const bellPop = html`<details class="pa-pop"><summary class="pa-circle-btn" aria-label="${t('Notifications')}">${icon('bell')}${alerts.length ? html`<span class="pa-bell-dot" aria-hidden="true"></span>` : ''}</summary>
+    <div class="pa-pop-menu"><h4>${t('Notifications')}</h4>${alerts.length ? alerts.map((a) => html`<a class="pa-pop-item" href="${a.href}"><span>${a.label}</span>${icon('arrowUpRight')}</a>`) : html`<p class="small muted" style="margin:4px 0">${t('No new reminders')}</p>`}</div></details>`;
   return document_({
     title: `${title} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
-    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=3"><meta name="apple-mobile-web-app-capable" content="yes">',
-    body: html`<div class="pa"><header class="pa-head"><a class="brand" href="/p">${clinic ? clinicLogo(clinic, 'logo sm') : ''}<span>${req.patientClinic?.name || 'Svastha One'}</span></a>${topNav}${req.patientClinics?.length > 1
-      ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">Clinic</label><select id="pc" name="clinicId" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
-      : ''}</header>
+    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=4"><meta name="apple-mobile-web-app-capable" content="yes">',
+    body: html`<div class="pa"><header class="pa-head">${leftHead}${topNav}<div class="pa-head-right">${req.patientClinics?.length > 1
+      ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">Clinic</label><select id="pc" name="clinicId" class="pa-clinic-pill" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
+      : ''}${bellPop}</div></header>
       <main id="main">${flashBox(req)}${draftNote(req.lang)}${body}</main></div>
-      <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`
+      <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" aria-label="${t(label)}" title="${t(label)}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`
   });
 }
 
