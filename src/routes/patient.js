@@ -23,7 +23,7 @@ import { audit } from '../lib/audit.js';
 export const router = Router();
 const pActor = (req) => ({ actorType: 'patient', actorId: req.patientSession.phone });
 
-const ptAuth = (opts) => authPage({ ...opts, bodyClass: 'patient-auth', head: '<link rel="stylesheet" href="/patient-css/patient.css?v=2">' });
+const ptAuth = (opts) => authPage({ ...opts, bodyClass: 'patient-auth', head: '<link rel="stylesheet" href="/patient-css/patient.css?v=4">' });
 const readLastPatient = (req) => { try { return req.cookies.sv_last_patient ? JSON.parse(req.cookies.sv_last_patient) : null; } catch { return null; } };
 
 /* ---------- sign in with phone + one-time code ---------- */
@@ -163,7 +163,15 @@ router.post('/switch', (req, res) => {
 /** The patient (or family member) being viewed. */
 const who = (req) => req.family.find((f) => f.id === req.query.who) || req.family[0];
 const whoSwitch = (req, p, base) => (req.family.length > 1
-  ? html`<div class="row" style="margin-bottom:14px" role="group" aria-label="Family member">${req.family.map((f) => html`<a class="btn sm ${f.id === p.id ? 'primary' : 'quiet'}" href="${base}?who=${f.id}">${f.name.split(' ')[0]}</a>`)}</div>` : '');
+  ? html`<div class="pa-who-row" role="group" aria-label="Family member">${req.family.map((f) => html`<a class="pa-who-pill ${f.id === p.id ? 'active' : ''}" href="${base}?who=${f.id}">${f.name.split(' ')[0]}</a>`)}</div>` : '');
+const ptAlerts = (clinic, p) => {
+  const alerts = [];
+  const forms = Consent.listForms(clinic.id, p.id).filter((f) => f.status === 'pending');
+  if (forms.length) alerts.push({ href: '/p', label: `${forms.length} form${forms.length > 1 ? 's' : ''} to sign` });
+  const next = db.get("SELECT starts_at FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status = 'booked' AND starts_at > ? ORDER BY starts_at LIMIT 1", p.id, clinic.id, nowIso());
+  if (next) alerts.push({ href: '/p/appointments', label: `Next visit · ${showDateTime(next.starts_at)}` });
+  return alerts;
+};
 
 /* ---------- home ---------- */
 router.get('/', (req, res) => {
@@ -175,23 +183,66 @@ router.get('/', (req, res) => {
   const share = `https://wa.me/?text=${encodeURIComponent(`${clinic.name}: ${D.bookingLink(clinic)}`)}`;
   const next = db.get("SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status = 'booked' AND starts_at > ? ORDER BY starts_at LIMIT 1", p.id, clinic.id, nowIso());
   const plans = db.all("SELECT * FROM treatments WHERE patient_id = ? AND clinic_id = ? AND status = 'active'", p.id, clinic.id)
-    .map((t) => ({ ...t, sittings: db.all('SELECT * FROM sittings WHERE treatment_id = ? ORDER BY seq', t.id) }));
+    .map((tr) => ({ ...tr, sittings: db.all('SELECT * FROM sittings WHERE treatment_id = ? ORDER BY seq', tr.id) }));
   const recall = db.get("SELECT r.*, ru.label FROM recalls r JOIN recall_rules ru ON ru.id = r.rule_id WHERE r.patient_id = ? AND r.clinic_id = ? AND r.status IN ('pending','nudged','lapsed') ORDER BY r.due_on LIMIT 1", p.id, clinic.id);
+  const upcomingCount = db.get("SELECT COUNT(*) AS n FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status = 'booked' AND starts_at > ?", p.id, clinic.id, nowIso()).n;
+  const heroTitle = forms.length
+    ? `${forms.length} ${t('Pending forms')}`
+    : next ? `${t('Next visit')}: ${showDateTime(next.starts_at)}` : t('All caught up');
+  const heroSub = forms.length
+    ? forms[0].title
+    : next ? `${next.reason || 'Visit'} · ${clinic.name}` : `${clinic.name} · ${t('You have no upcoming visit.')}`;
   res.send(patientPage(req, {
-    clinic, title: 'Home', tab: 'home',
-    body: html`${whoSwitch(req, p, '/p')}<h1>${t('Hello')}, ${p.name.split(' ')[0]}</h1>
+    clinic, title: 'Home', tab: 'home', patient: p, alerts: ptAlerts(clinic, p),
+    body: html`${whoSwitch(req, p, '/p')}
+      <div class="pa-search-bar">
+        ${icon('search')}
+        <input type="search" placeholder="Search visits, records, teeth…" aria-label="Search visits, records, teeth" data-pt-search>
+        <a class="pa-search-go" href="/p/records" aria-label="${t('Records')}">${icon('arrowUpRight')}</a>
+      </div>
+      <section class="pa-hero-sand">
+        <div>
+          <h2>${heroTitle}</h2>
+          <p>${heroSub}</p>
+        </div>
+        <div class="pa-stat-chips">
+          <span class="pa-stat-chip">${icon('calendar')} ${upcomingCount} ${t('Upcoming')}</span>
+          <span class="pa-stat-chip">${icon('sparkle')} ${plans.length} ${t('Active plans')}</span>
+          <span class="pa-stat-chip">${icon('shield')} ${req.family.length} ${t('Family')}</span>
+        </div>
+      </section>
+      <div class="pa-sec-head"><h3>${t('Quick Actions')}</h3><a href="/p/appointments">${t('See all')}</a></div>
+      <div class="pa-bento">
+        <a class="pa-bento-tile bento-lavender" href="/p/teeth?who=${p.id}">
+          <div><strong>${t('My Teeth')}</strong><small>${t('Interactive 3D tooth chart')}</small></div>
+          <div class="pa-bento-foot"><span class="pa-bento-icon">${icon('tooth')}</span><span class="pa-bento-arrow">${icon('arrowUpRight')}</span></div>
+        </a>
+        <a class="pa-bento-tile bento-sand" href="/p/appointments?who=${p.id}">
+          <div><strong>${t('Visits')}</strong><small>${t('Upcoming & past visits')}</small></div>
+          <div class="pa-bento-foot"><span class="pa-bento-icon">${icon('calendar')}</span><span class="pa-bento-arrow">${icon('arrowUpRight')}</span></div>
+        </a>
+        <a class="pa-bento-tile bento-mustard" href="/p/records?who=${p.id}">
+          <div><strong>${t('Records')}</strong><small>${t('Rx, labs & consent PDFs')}</small></div>
+          <div class="pa-bento-foot"><span class="pa-bento-icon">${icon('file')}</span><span class="pa-bento-arrow">${icon('arrowUpRight')}</span></div>
+        </a>
+        <a class="pa-bento-tile bento-sage" href="/c/${clinic.slug}/book">
+          <div><strong>${t('Book a visit')}</strong><small>${t('Book or sign forms')}</small></div>
+          <div class="pa-bento-foot"><span class="pa-bento-icon">${icon('plus')}</span><span class="pa-bento-arrow">${icon('arrowUpRight')}</span></div>
+        </a>
+      </div>
+      <div class="pa-sec-head"><h3>${t('Recent Activity')}</h3><a href="/p/records?who=${p.id}">${t('See all')}</a></div>
       <div class="pa-home-grid">
         <div class="stack">
-          ${forms.length ? html`<section class="panel focus"><p class="label">${t('Forms to sign')}</p>${forms.map((f) => html`<div class="row between" style="margin-top:10px"><strong>${f.title}</strong><form method="post" action="/p/forms/${f.id}/open"><button class="btn primary" type="submit">${t('Read and sign')}</button></form></div>`)}</section>` : ''}
-          <section class="panel"><p class="label">${t('Next visit')}</p>${next ? html`<p class="big-time" style="margin-top:8px">${showDateTime(next.starts_at)}</p><p class="muted">${next.reason || 'Visit'} at ${clinic.name}</p><p class="small muted" style="margin-top:4px">${clinic.address || ''}</p>
-            <div class="row" style="margin-top:12px"><a class="btn" href="/p/appointments">${t('Change or cancel')}</a></div>` : html`<p style="margin-top:8px">${t('You have no upcoming visit.')}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></div>`}</section>
+          ${forms.length ? html`<section class="pa-banner-lavender"><div class="pa-banner-left"><span class="pa-banner-ico">${icon('file')}</span><div><strong>${t('Forms to sign')}</strong><small>${forms[0].title}</small></div></div><form method="post" action="/p/forms/${forms[0].id}/open"><button class="btn primary sm" type="submit">${t('Read and sign')}</button></form></section>` : ''}
+          <section class="pa-activity-card"><p class="label">${t('Next visit')}</p>${next ? html`<p class="big-time">${showDateTime(next.starts_at)}</p><p class="muted">${next.reason || 'Visit'} · ${clinic.name}</p>${clinic.address ? html`<p class="small muted">${clinic.address}</p>` : ''}
+            <div class="row" style="margin-top:12px"><a class="btn" href="/p/appointments?who=${p.id}">${t('Change or cancel')}</a></div>` : html`<p style="margin-top:8px">${t('You have no upcoming visit.')}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></div>`}</section>
         </div>
         <div class="stack">
           ${plans.map((tr) => { const doneN = tr.sittings.filter((s) => s.status === 'done').length; const nowIdx = tr.sittings.findIndex((s) => s.status !== 'done');
-            return html`<section class="panel"><p class="label">${t('Treatment plan')}</p><h2 style="margin-top:6px">${tr.name}</h2><p class="muted">${doneN} of ${tr.total_sittings} sittings done</p>
+            return html`<section class="pa-activity-card"><p class="label">${t('Treatment plan')}</p><h2 style="margin-top:6px">${tr.name}</h2><p class="muted">${doneN} of ${tr.total_sittings} sittings done</p>
               <ol class="plan-steps">${tr.sittings.map((s, i) => html`<li class="${s.status === 'done' ? 'done' : i === nowIdx ? 'now' : ''}"><span class="pip"></span><span><strong>Sitting ${s.seq}</strong> ${s.status === 'done' ? html`<span class="muted">· done</span>` : s.scheduled_at ? html`<br><span class="muted">${showDateTime(s.scheduled_at)}</span>` : html`<br><span class="muted">Date to be set by your dentist</span>`}</span></li>`)}</ol></section>`; })}
-          ${recall ? html`<section class="panel"><p class="label">${t('Routine care')}</p><h2 style="margin-top:6px">${recall.label}</h2><p class="muted">${recall.due_on <= localDate() ? 'Due now' : `Due ${showLocalDate(recall.due_on)}`}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">Book a time</a></div></section>` : ''}
-          <section class="panel stack"><p class="label">${clinic.name}</p><p class="small muted"><a href="tel:${clinic.phone}">${clinic.phone}</a></p><p><a class="btn quiet" href="${share}" target="_blank" rel="noopener noreferrer">Share the booking link on WhatsApp</a></p></section>
+          ${recall ? html`<section class="pa-activity-card"><p class="label">${t('Routine care')}</p><h2 style="margin-top:6px">${recall.label}</h2><p class="muted">${recall.due_on <= localDate() ? 'Due now' : `Due ${showLocalDate(recall.due_on)}`}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></div></section>` : ''}
+          <section class="pa-activity-card stack"><p class="label">${clinic.name}</p><p class="small muted"><a href="tel:${clinic.phone}">${clinic.phone}</a></p><p><a class="btn quiet" href="${share}" target="_blank" rel="noopener noreferrer">Share the booking link on WhatsApp</a></p></section>
         </div>
       </div>`
   }));
@@ -201,15 +252,31 @@ router.get('/', (req, res) => {
 router.get('/appointments', (req, res) => {
   const p = who(req);
   const clinic = D.getClinic(p.clinic_id);
+  const t = req.t;
   const up = db.all("SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status = 'booked' AND starts_at > ? ORDER BY starts_at", p.id, clinic.id, nowIso());
   const past = db.all("SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status IN ('done','no_show','cancelled') ORDER BY starts_at DESC LIMIT 10", p.id, clinic.id);
+  const dotCls = { done: 'ok', no_show: 'alert', cancelled: 'sand' };
   res.send(patientPage(req, {
-    clinic, title: 'Visits', tab: 'appointments',
-    body: html`${whoSwitch(req, p, '/p/appointments')}<h1>${req.t('Visits')}</h1>
-      <section class="stack" style="margin-top:14px"><p class="label">${req.t('Upcoming')}</p>${up.length ? up.map((a) => html`<div class="panel"><p class="big-time">${showDateTime(a.starts_at)}</p><p class="muted">${a.reason || 'Visit'}</p>
-        <form method="post" action="/p/appointments/${a.id}/cancel" class="row" style="margin-top:12px" data-confirm="Cancel this visit? The clinic will help you pick a new time."><input type="hidden" name="who" value="${p.id}"><button class="btn danger" type="submit">Cancel or reschedule</button></form></div>`)
-        : empty('No upcoming visits', html`<a href="/c/${clinic.slug}/book">Book a visit</a>`)}</section>
-      <section class="stack" style="margin-top:24px"><p class="label">${req.t('Earlier')}</p>${past.length ? html`<ul class="list">${past.map((a) => html`<li><span>${showDateYear(a.starts_at)}<br><span class="small muted">${a.reason || 'Visit'}</span></span>${statusChip(a.status)}</li>`)}</ul>` : html`<p class="muted">Nothing yet.</p>`}</section>`
+    clinic, title: 'Visits', tab: 'appointments', patient: p, alerts: ptAlerts(clinic, p),
+    body: html`${whoSwitch(req, p, '/p/appointments')}
+      ${up.length ? html`<section class="pa-banner-lavender"><div class="pa-banner-left"><span class="pa-banner-ico">${icon('calendar')}</span><div><strong>${showDateTime(up[0].starts_at)}</strong><small>${up[0].reason || 'Visit'} · ${clinic.name}</small></div></div><span class="pa-dot-pill accent">${t('Upcoming')}</span></section>`
+        : html`<section class="pa-banner-lavender"><div class="pa-banner-left"><span class="pa-banner-ico">${icon('calendar')}</span><div><strong>${t('You have no upcoming visit.')}</strong><small>${clinic.name}</small></div></div><a class="btn primary sm" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></section>`}
+      <div class="pa-filter-row" role="group" aria-label="Filter visits">
+        <button type="button" class="pa-filter-pill is-active" data-pt-filter="all">${t('All')}</button>
+        <button type="button" class="pa-filter-pill" data-pt-filter="upcoming">${t('Upcoming')}</button>
+        <button type="button" class="pa-filter-pill" data-pt-filter="past">${t('Past')}</button>
+      </div>
+      <section class="pa-list-card">
+        ${up.map((a) => html`<div class="pa-list-row" data-pt-item="upcoming">
+          <div class="pa-row-left"><span class="pa-row-ico">${icon('calendar')}</span><div class="pa-row-text"><strong>${showDateTime(a.starts_at)}</strong><small>${a.reason || 'Visit'}</small></div></div>
+          <div class="pa-row-right"><span class="pa-dot-pill accent">${t('Upcoming')}</span><form method="post" action="/p/appointments/${a.id}/cancel" data-confirm="Cancel this visit? The clinic will help you pick a new time."><input type="hidden" name="who" value="${p.id}"><button class="btn danger sm" type="submit">${t('Cancel or reschedule')}</button></form></div>
+        </div>`)}
+        ${past.map((a) => html`<div class="pa-list-row" data-pt-item="past">
+          <div class="pa-row-left"><span class="pa-row-ico">${icon('calendar')}</span><div class="pa-row-text"><strong>${showDateYear(a.starts_at)}</strong><small>${a.reason || 'Visit'}</small></div></div>
+          <div class="pa-row-right"><span class="pa-dot-pill ${dotCls[a.status] || 'sand'}">${t(a.status === 'done' ? 'Done' : a.status === 'no_show' ? 'No-show' : 'Cancelled')}</span></div>
+        </div>`)}
+        ${!up.length && !past.length ? html`<div class="pa-list-row"><span class="muted">${t('No upcoming visits')}</span><a class="btn primary sm" href="/c/${clinic.slug}/book">${t('Book a visit')}</a></div>` : ''}
+      </section>`
   }));
 });
 router.post('/appointments/:id/cancel', (req, res) => {
@@ -237,14 +304,14 @@ router.get('/teeth', (req, res) => {
   const payload = Teeth.buildChartPayload(clinic.id, p.id, dentition, { forPatient: true });
   const noted = payload.teeth.filter((t) => t.condition !== 'healthy' || t.patientNote);
   res.send(patientPage(req, {
-    clinic, title: 'My Teeth', tab: 'teeth',
+    clinic, title: 'My Teeth', tab: 'teeth', patient: p, alerts: ptAlerts(clinic, p),
     body: html`${whoSwitch(req, p, '/p/teeth')}
-      <div class="row between" style="margin-bottom:12px"><h1>My Teeth</h1>
+      <div class="pa-banner-lavender">
+        <div class="pa-banner-left"><span class="pa-banner-ico">${icon('tooth')}</span><div><strong>${req.t('My Teeth')}</strong><small>${clinic.name}</small></div></div>
         <nav class="seg" aria-label="Dentition"><a href="/p/teeth?who=${p.id}" ${dentition === 'adult' ? raw('aria-current="page"') : ''}>Adult</a><a href="/p/teeth?who=${p.id}&set=primary" ${dentition === 'primary' ? raw('aria-current="page"') : ''}>Primary</a></nav>
       </div>
-      <p class="muted" style="margin-bottom:14px">Your personal 3D dental model from ${clinic.name}. Tap any tooth to see its condition and your dentist's explanation.</p>
       ${odontogramWidget({ payload, forPatient: true })}
-      ${noted.length ? html`<h2 style="margin-top:22px">Dentist notes</h2><ul class="list" style="margin-top:10px">${noted.map((t) => html`<li><span><strong>Tooth ${t.code}${t.isExtra ? ` (${t.positionLabel})` : ''}</strong> · ${t.label}${t.patientNote ? html`<br><span class="small">${t.patientNote}</span>` : ''}</span></li>`)}</ul>` : ''}`
+      ${noted.length ? html`<div class="pa-sec-head"><h3>${req.t('Dentist notes')}</h3></div><section class="pa-list-card">${noted.map((t) => html`<div class="pa-list-row"><div class="pa-row-left"><span class="pa-row-ico">${icon('tooth')}</span><div class="pa-row-text"><strong>Tooth ${t.code}${t.isExtra ? ` (${t.positionLabel})` : ''}</strong><small>${t.label}${t.patientNote ? ` · ${t.patientNote}` : ''}</small></div></div></div>`)}</section>` : ''}`
   }));
 });
 
@@ -252,26 +319,39 @@ router.get('/teeth', (req, res) => {
 router.get('/records', (req, res) => {
   const p = who(req);
   const clinic = D.getClinic(p.clinic_id);
+  const t = req.t;
   audit({ clinicId: clinic.id, ...pActor(req), action: 'records.view', entity: 'patient', entityId: p.id });
   const rxList = Rx.listPrescriptions(clinic.id, p.id, { forPatient: true }).filter((r) => !r.addendum_of);
   const docs = db.all('SELECT * FROM documents WHERE patient_id = ? AND clinic_id = ? AND shared = 1 ORDER BY created_at DESC', p.id, clinic.id);
   const label = { prescription: 'Prescription', xray: 'X-ray', report: 'Report', note: 'Note', lab: 'Lab report', consent: 'Consent' };
   const bills = db.all("SELECT * FROM invoices WHERE patient_id = ? AND clinic_id = ? AND status != 'void' ORDER BY created_at DESC LIMIT 30", p.id, clinic.id);
+  const forms = Consent.listForms(clinic.id, p.id).filter((f) => f.status === 'pending');
   res.send(patientPage(req, {
-    clinic, title: 'Records', tab: 'records',
-    body: html`${whoSwitch(req, p, '/p/records')}<h1>${req.t('Records')}</h1><p class="muted">Shared by ${clinic.name}.</p>
-      ${rxList.length ? html`<h2 style="margin-top:20px">Prescriptions</h2><div class="stack" style="margin-top:10px">${rxList.map((r) => html`<article class="panel">
-        <div class="row between"><strong>${r.prescription_number}</strong>${chip('Prescription', 'accent')}</div>
-        <p class="small muted">${showDateYear(r.created_at)} · Dr. ${r.dentist_name}${r.council_reg ? ` (Reg. ${r.council_reg})` : ''}</p>
-        ${r.diagnosis ? html`<p class="small" style="margin-top:6px"><strong>Diagnosis:</strong> ${r.diagnosis}</p>` : ''}
-        <ul class="list" style="margin-top:8px">${r.items.map((it) => html`<li><span><strong>${it.medicine_name}</strong> · ${it.dose}<br><span class="small muted">${it.frequency} · ${it.duration}${it.instructions ? ` · ${it.instructions}` : ''}</span></span></li>`)}</ul>
-        ${r.advice ? html`<p class="small" style="margin-top:8px">${r.advice}</p>` : ''}
-        <p style="margin-top:12px"><a class="btn quiet" href="/p/prescriptions/${r.id}/pdf">Download PDF</a></p>
-      </article>`)}</div>` : ''}
-      <div class="stack" style="margin-top:14px">${docs.length ? docs.map((d) => html`<article class="panel"><div class="row between"><strong>${d.title}</strong>${chip(label[d.kind])}</div><p class="small muted">${showDateYear(d.created_at)}</p>
-        ${d.body ? html`<p style="margin-top:10px;white-space:pre-wrap">${d.body}</p>` : ''}${d.path ? html`<p style="margin-top:12px"><a class="btn" href="${signFileLink(d.id, 10)}" target="_blank" rel="noopener">${req.t('Open file')}</a></p>` : !d.addendum_of ? html`<p style="margin-top:12px"><a class="btn quiet" href="/p/documents/${d.id}/pdf">Download</a></p>` : ''}</article>`)
-        : (!rxList.length ? empty('No records yet', 'Prescriptions, X-rays and reports your clinic shares will appear here.') : '')}</div>
-      ${bills.length ? html`<h2 style="margin-top:24px">Bills</h2><ul class="list" style="margin-top:10px">${bills.map((i) => html`<li><span><strong>${i.number}</strong><br><span class="small muted">${showDateYear(i.created_at)} · ${rupees(i.total)}${i.status === 'open' ? ` · ${rupees(i.total - i.paid)} due` : ' · paid'}</span></span><a class="btn sm" href="/p/bills/${i.id}/pdf">Download</a></li>`)}</ul>` : ''}`
+    clinic, title: 'Records', tab: 'records', patient: p, alerts: ptAlerts(clinic, p),
+    body: html`${whoSwitch(req, p, '/p/records')}
+      ${forms.length ? html`<section class="pa-banner-lavender"><div class="pa-banner-left"><span class="pa-banner-ico">${icon('file')}</span><div><strong>${forms[0].title}</strong><small>${t('Forms to sign')}</small></div></div><form method="post" action="/p/forms/${forms[0].id}/open"><button class="btn primary sm" type="submit">${t('Read and sign')}</button></form></section>`
+        : html`<section class="pa-banner-lavender"><div class="pa-banner-left"><span class="pa-banner-ico">${icon('file')}</span><div><strong>${t('Records')}</strong><small>${clinic.name}</small></div></div><span class="pa-dot-pill ok">${t('Ready')}</span></section>`}
+      <div class="pa-filter-row" role="group" aria-label="Filter records">
+        <button type="button" class="pa-filter-pill is-active" data-pt-filter="all">${t('All')}</button>
+        <button type="button" class="pa-filter-pill" data-pt-filter="rx">${t('Prescriptions')}</button>
+        <button type="button" class="pa-filter-pill" data-pt-filter="doc">${t('Reports')}</button>
+        <button type="button" class="pa-filter-pill" data-pt-filter="bill">${t('Bills')}</button>
+      </div>
+      <section class="pa-list-card">
+        ${rxList.map((r) => html`<div class="pa-list-row" data-pt-item="rx">
+          <div class="pa-row-left"><span class="pa-row-ico">${icon('file')}</span><div class="pa-row-text"><strong>${r.prescription_number}</strong><small>${showDateYear(r.created_at)} · Dr. ${r.dentist_name}${r.diagnosis ? ` · ${r.diagnosis}` : ''}</small></div></div>
+          <div class="pa-row-right"><span class="pa-dot-pill accent">Rx</span><a class="btn sm quiet" href="/p/prescriptions/${r.id}/pdf">${t('Download')}</a></div>
+        </div>`)}
+        ${docs.map((d) => html`<div class="pa-list-row" data-pt-item="doc">
+          <div class="pa-row-left"><span class="pa-row-ico">${icon('file')}</span><div class="pa-row-text"><strong>${d.title}</strong><small>${showDateYear(d.created_at)} · ${label[d.kind] || d.kind}</small></div></div>
+          <div class="pa-row-right"><span class="pa-dot-pill ok">${label[d.kind] || 'Doc'}</span>${d.path ? html`<a class="btn sm quiet" href="${signFileLink(d.id, 10)}" target="_blank" rel="noopener">${t('Open file')}</a>` : !d.addendum_of ? html`<a class="btn sm quiet" href="/p/documents/${d.id}/pdf">${t('Download')}</a>` : ''}</div>
+        </div>`)}
+        ${bills.map((i) => html`<div class="pa-list-row" data-pt-item="bill">
+          <div class="pa-row-left"><span class="pa-row-ico">${icon('file')}</span><div class="pa-row-text"><strong>${i.number}</strong><small>${showDateYear(i.created_at)} · ${rupees(i.total)}${i.status === 'open' ? ` · ${rupees(i.total - i.paid)} due` : ' · paid'}</small></div></div>
+          <div class="pa-row-right"><span class="pa-dot-pill ${i.status === 'open' ? 'warn' : 'ok'}">${i.status === 'open' ? t('Open') : t('Paid')}</span><a class="btn sm quiet" href="/p/bills/${i.id}/pdf">${t('Download')}</a></div>
+        </div>`)}
+        ${!rxList.length && !docs.length && !bills.length ? html`<div class="pa-list-row"><span class="muted">No records yet. Prescriptions, X-rays and reports your clinic shares will appear here.</span></div>` : ''}
+      </section>`
   }));
 });
 
@@ -279,17 +359,31 @@ router.get('/records', (req, res) => {
 router.get('/privacy', (req, res) => {
   const p = who(req);
   const clinic = D.getClinic(p.clinic_id);
+  const t = req.t;
   const pending = db.get("SELECT 1 FROM tasks WHERE clinic_id = ? AND patient_id = ? AND kind = 'erasure_request' AND resolved_at IS NULL", clinic.id, p.id);
   res.send(patientPage(req, {
-    clinic, title: 'Privacy', tab: 'privacy',
-    body: html`${whoSwitch(req, p, '/p/privacy')}<h1>${req.t('Your data')}</h1><p class="muted">${clinic.name} holds your details to care for you. Svastha One processes them for the clinic.</p>
-      <section class="panel stack"><div class="row between"><div><strong>${req.t('WhatsApp messages')}</strong><div class="small muted">Reminders and follow-ups about your care.</div></div>${p.opt_in ? chip('On', 'ok') : chip('Off')}</div>
-        <form method="post" action="/p/consent"><input type="hidden" name="who" value="${p.id}"><input type="hidden" name="on" value="${p.opt_in ? '0' : '1'}"><button class="btn ${p.opt_in ? 'quiet' : 'primary'}" type="submit">${p.opt_in ? 'Turn off WhatsApp messages' : 'Turn on WhatsApp messages'}</button></form></section>
-      <section class="panel stack"><strong>${req.t('Download my data')}</strong><p class="small muted">Everything the clinic holds about you in one file.</p><a class="btn" href="/p/export.json?who=${p.id}">Download</a></section>
-      <section class="panel stack"><strong>${req.t('Delete my data')}</strong><p class="small muted">Send a deletion request to ${clinic.name}. The clinic reviews it. Some records may have to be kept for a period required by law.</p>
-        ${pending ? chip('Request sent', 'warn') : html`<form method="post" action="/p/erasure" data-confirm="Ask ${clinic.name} to delete your data?"><input type="hidden" name="who" value="${p.id}"><button class="btn danger" type="submit">Request deletion</button></form>`}</section>
-      ${langToggle(req.lang, '/p/privacy') ? html`<section class="panel stack"><strong>${req.t('Language')}</strong>${langToggle(req.lang, '/p/privacy')}</section>` : ''}
-      <form method="post" action="/p/logout" data-clear-cache style="margin-top:24px"><button class="btn quiet" type="submit">Sign out</button></form>`
+    clinic, title: 'Privacy', tab: 'privacy', patient: p, alerts: ptAlerts(clinic, p),
+    body: html`${whoSwitch(req, p, '/p/privacy')}
+      <section class="pa-banner-lavender">
+        <div class="pa-banner-left"><span class="pa-banner-ico">${icon('sparkle')}</span><div><strong>${t('How can we help?')}</strong><small>${clinic.name} · ${t('Your data')}</small></div></div>
+        <span class="pa-dot-pill ${p.opt_in ? 'ok' : 'sand'}">${p.opt_in ? t('On') : t('Off')}</span>
+      </section>
+      <section class="pa-activity-card">
+        <h3 style="margin:0 0 4px">${t('Try Asking')}</h3>
+        <div class="pa-prompt-list">
+          <div class="pa-prompt-pill"><span>${t('WhatsApp messages')}</span><form method="post" action="/p/consent"><input type="hidden" name="who" value="${p.id}"><input type="hidden" name="on" value="${p.opt_in ? '0' : '1'}"><button class="btn sm ${p.opt_in ? 'quiet' : 'primary'}" type="submit">${p.opt_in ? t('Turn off WhatsApp messages') : t('Turn on WhatsApp messages')}</button></form></div>
+          <a class="pa-prompt-pill" href="/p/export.json?who=${p.id}"><span>${t('Download my data')}</span><span class="pa-dot-pill accent">${t('Download')}</span></a>
+          <div class="pa-prompt-pill"><span>${t('Delete my data')}</span>${pending ? html`<span class="pa-dot-pill warn">${t('Request sent')}</span>` : html`<form method="post" action="/p/erasure" data-confirm="Ask ${clinic.name} to delete your data?"><input type="hidden" name="who" value="${p.id}"><button class="btn sm danger" type="submit">${t('Request deletion')}</button></form>`}</div>
+          ${langToggle(req.lang, '/p/privacy') ? html`<div class="pa-prompt-pill"><span>${t('Language')}</span>${langToggle(req.lang, '/p/privacy')}</div>` : ''}
+        </div>
+      </section>
+      <div class="pa-sec-head"><h3>${t('Quick Care')}</h3></div>
+      <div class="pa-quick-strip">
+        <a class="pa-quick-sq bento-lavender" href="/p/records?who=${p.id}">${icon('file')}<span>${t('Records')}</span></a>
+        <a class="pa-quick-sq bento-sand" href="/c/${clinic.slug}/book">${icon('calendar')}<span>${t('Book a visit')}</span></a>
+        <a class="pa-quick-sq bento-mustard" href="/p/export.json?who=${p.id}">${icon('shield')}<span>${t('Download')}</span></a>
+        <form method="post" action="/p/logout" data-clear-cache style="display:contents"><button class="pa-quick-sq bento-sage" type="submit">${icon('arrowLeft')}<span>${t('Sign out')}</span></button></form>
+      </div>`
   }));
 });
 const whoBody = (req) => who({ family: req.family, query: { who: req.body.who } });
