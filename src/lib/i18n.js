@@ -83,6 +83,18 @@ export const TA = {
 
   // patient app
   Home: 'முகப்பு', 'My Teeth': 'என் பற்கள்', Visits: 'வருகைகள்', Privacy: 'தனியுரிமை', Hello: 'வணக்கம்', 'Next visit': 'அடுத்த வருகை',
+  'Welcome Back': 'மீண்டும் வருக', 'Quick Actions': 'விரைவுச் செயல்கள்', 'Recent Activity': 'சமீபத்திய செயல்பாடுகள்', 'Quick Care': 'விரைவுப் பராமரிப்பு',
+  'How can we help?': 'எப்படி உதவலாம்?', 'Try Asking': 'இவற்றை முயற்சிக்கவும்', 'Dentist notes': 'மருத்துவர் குறிப்புகள்',
+  'Interactive 3D tooth chart': '3D பல் வரைபடம்', 'Upcoming & past visits': 'வரவிருக்கும் & முந்தைய வருகைகள்',
+  'Rx, labs & consent PDFs': 'மருந்துகள், ஆய்வகம் & படிவங்கள்', 'Book or sign forms': 'நேரம் பதிவு அல்லது படிவம்',
+  'Care status': 'பராமரிப்பு நிலை', 'All caught up': 'எல்லாம் தயார்', 'Action needed': 'செயல் தேவை',
+  Past: 'முந்தையவை', Prescriptions: 'மருந்துச் சீட்டுகள்', Reports: 'அறிக்கைகள்', Bills: 'கட்டணப் பில்கள்',
+  'Sign out': 'வெளியேறு', Family: 'குடும்பம்', 'Active plans': 'செயலில் உள்ள திட்டங்கள்', 'Pending forms': 'நிலுவைப் படிவங்கள்',
+  Back: 'பின்செல்', Notifications: 'அறிவிப்புகள்', 'No new reminders': 'புதிய நினைவூட்டல்கள் இல்லை',
+  'Inside your portal': 'உங்கள் தளத்தில்', 'Your Dental Care Portal': 'உங்கள் பல் பராமரிப்பு தளம்', 'OTP sign-in': 'OTP உள்நுழைவு',
+  Download: 'பதிவிறக்கு', 'Download PDF': 'PDF பதிவிறக்கு', 'Request sent': 'கோரிக்கை அனுப்பப்பட்டது', 'Request deletion': 'நீக்கக் கோரிக்கை',
+  'Turn on WhatsApp messages': 'WhatsApp செய்திகளை இயக்கு', 'Turn off WhatsApp messages': 'WhatsApp செய்திகளை நிறுத்து',
+  'Cancel or reschedule': 'ரத்து செய் அல்லது மாற்று', On: 'இயக்கத்தில்', Off: 'நிறுத்தப்பட்டது',
   'You have no upcoming visit.': 'அடுத்த வருகை எதுவும் இல்லை.', 'Book a visit': 'சந்திப்பைப் பதிவு செய்', 'Change or cancel': 'மாற்று அல்லது ரத்து செய்',
   'Treatment plan': 'சிகிச்சைத் திட்டம்', 'Routine care': 'வழக்கமான பராமரிப்பு', 'Forms to sign': 'கையொப்பமிட வேண்டிய படிவங்கள்',
   'Read and sign': 'படித்து கையொப்பமிடு', 'Open file': 'கோப்பைத் திற', 'Your data': 'உங்கள் தரவு', 'WhatsApp messages': 'WhatsApp செய்திகள்',
