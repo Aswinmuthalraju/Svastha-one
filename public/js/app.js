@@ -502,4 +502,41 @@
       requestAnimationFrame(step);
     });
   }
+
+  // Patient portal: segmented filter pills + quick search + bell popover outside-click
+  $$('.pa-filter-row').forEach(function (bar) {
+    var scope = bar.closest('main') || document;
+    var btns = $$('.pa-filter-pill', bar);
+    btns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var f = btn.getAttribute('data-pt-filter');
+        btns.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        $$('[data-pt-item]', scope).forEach(function (item) {
+          var kind = item.getAttribute('data-pt-item');
+          item.hidden = !(f === 'all' || kind === f);
+        });
+      });
+    });
+  });
+
+  var ptSearch = $('[data-pt-search]');
+  if (ptSearch) {
+    ptSearch.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      var q = ptSearch.value.trim().toLowerCase();
+      if (!q) return;
+      e.preventDefault();
+      if (/tooth|teeth|chart|dental/.test(q)) location.href = '/p/teeth';
+      else if (/visit|book|appoint|cancel/.test(q)) location.href = '/p/appointments';
+      else if (/rx|prescrip|lab|report|bill|record|consent/.test(q)) location.href = '/p/records';
+      else if (/priv|data|whatsapp|lang|sign/.test(q)) location.href = '/p/privacy';
+      else location.href = '/p/records';
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    $$('details.pa-pop[open]').forEach(function (pop) {
+      if (!pop.contains(e.target)) pop.removeAttribute('open');
+    });
+  });
 })();
