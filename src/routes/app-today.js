@@ -5,6 +5,7 @@ import * as D from '../domain.js';
 import { guard } from '../middleware.js';
 import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, stat, TASK_LABEL, TASK_KIND, planAllows } from '../views/layout.js';
 import { hiddenAdvance, noShowForm } from '../views/components.js';
+import { kpiStrip, calendarCard, splineChartCard, stackedInsightsCard } from '../views/bento.js';
 import { localDate, showTime, showDateTime, addDays, nowIso } from '../lib/dates.js';
 import { finance } from '../services/billing.js';
 import { setupChecklist } from '../services/setup.js';
@@ -67,20 +68,36 @@ function ownerView(req, ctx, setupBox = '') {
   const rep = D.report(clinic.id, `${localDate().slice(0, 7)}-01T00:00:00Z`);
   const money = finance(clinic.id);
   const noShows = appts.filter((a) => a.status === 'no_show').length;
+  const doneCount = appts.filter((a) => a.status === 'done').length;
+  const utilPct = appts.length ? Math.round(((doneCount + appts.filter((a) => a.status === 'in_consult').length) / appts.length) * 100) : 0;
+  const nsPct = rep.done + rep.noShow ? Math.round((rep.noShow / (rep.done + rep.noShow)) * 100) : 0;
+  const compPct = rep.done + rep.noShow ? 100 - nsPct : 100;
   const healthCard = retention
     ? html`<div class="callout ${health.ok ? 'ok' : ''}"><strong>Data health.</strong> ${health.ok ? `Every active treatment (${health.activeTreatments}) has an upcoming sitting.` : html`${health.unscheduled} of ${health.activeTreatments} active treatments have no upcoming sitting, so reminders cannot run for them. <a href="/app/treatments?filter=unscheduled">Review them</a>.`}</div>`
     : html`<div class="callout info">Retain adds sitting follow-ups, recalls, a Call today list and a recovered revenue report. <a href="/app/settings?tab=plan">See the plan</a>.</div>`;
-  return html`<h2 class="label" style="margin-bottom:10px">${t('Overview')}</h2><div class="stats">
-      ${retention ? stat(t('Recovered this month'), rupees(rep.revenue), `${rep.sittingsRecovered} sitting${rep.sittingsRecovered === 1 ? '' : 's'}, ${rep.recallsConverted} recall${rep.recallsConverted === 1 ? '' : 's'}`, 'good', '/app/reports') : ''}
-      ${stat('Received this month', rupees(money.income), `${rupees(money.profit)} after expenses`, '', '/app/finance')}
-      ${retention ? stat(t('Call today'), tasks.length, `${tasks.filter((x) => x.kind === 'postop_flag').length} post-op flags`, tasks.length ? 'hot' : '', '/app/calls') : ''}
-      ${stat(t('No-shows today'), noShows, `${appts.length} appointments today`, noShows ? 'hot' : '', '/app/reports')}
-      ${stat('To collect', rupees(money.outstanding), 'Open bills', '', '/app/billing?status=open')}
+  const kpis = [
+    ...(retention ? [{ label: t('Recovered this month'), value: rupees(rep.revenue), delta: `${rep.sittingsRecovered} sittings`, deltaKind: 'good', barLabel: 'Recalls converted', barPct: Math.min(100, rep.recallsConverted * 15 || 20), barColor: 'lime', href: '/app/reports' }] : []),
+    { label: 'Appointments today', value: appts.length, delta: `${doneCount} done`, deltaKind: 'good', barLabel: 'Schedule utilization', barPct: utilPct || 12, barColor: 'mint', href: '/app/appointments' },
+    { label: t('No-shows today'), value: noShows, delta: `${nsPct}% month rate`, deltaKind: noShows || nsPct > 15 ? 'bad' : '', barLabel: 'No-show rate', barPct: nsPct || 4, barColor: 'coral', href: '/app/reports' },
+    { label: 'Received this month', value: rupees(money.income), delta: `${rupees(money.outstanding)} open`, barLabel: 'Collection health', barPct: money.income + money.outstanding ? Math.round((money.income / (money.income + money.outstanding)) * 100) : 100, barColor: 'sky', href: '/app/finance' }
+  ];
+  return html`${kpiStrip(kpis)}
+    <div class="b-grid">
+      ${calendarCard(clinic.id)}
+      ${splineChartCard(clinic.id)}
     </div>
+<<<<<<< HEAD
     <div class="role-split">
       <div class="stack">${schedule(req, appts)}</div>
       <aside class="stack">${healthCard}${setupBox}</aside>
     </div>`;
+=======
+    <div class="b-grid" style="margin-top:20px">
+      <section class="b-card stack"><div class="b-card-head"><div><h3>Operations &amp; Health</h3><p class="small muted">${tasks.length} open tasks · ${tasks.filter((x) => x.kind === 'postop_flag').length} post-op flags</p></div>${retention ? html`<a class="b-pill-link" href="/app/calls">${t('Call today')} ↗</a>` : ''}</div>${healthCard}${setupBox}</section>
+      ${stackedInsightsCard({ avgVisits: rep.done + rep.noShow, conversionPct: compPct, activeTreatments: health.activeTreatments, unscheduled: health.unscheduled })}
+    </div>
+    ${schedule(req, appts)}`;
+>>>>>>> c6032f3 (feat(ui): DentRa glassmorphic bento clinic redesign across phases 1-4)
 }
 
 function dentistView(req, ctx) {
@@ -92,7 +109,15 @@ function dentistView(req, ctx) {
     WHERE o.clinic_id = ? AND o.dentist_id = ? AND o.status = 'completed' AND o.completed_at > ? ORDER BY o.completed_at DESC LIMIT 6`, clinic.id, user.id, addDays(nowIso(), -3));
   const rejected = db.all(`SELECT o.id, o.order_code, o.reject_reason, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id WHERE o.clinic_id = ? AND o.dentist_id = ? AND o.status = 'rejected'`, clinic.id, user.id);
   const drafts = planAllows(clinic, 'education') ? db.get("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'", clinic.id).n : 0;
-  return html`${flags.length ? html`<section style="margin-bottom:16px"><header class="label" style="margin-bottom:8px">Post-op flags: reported pain or swelling</header>${callCards(flags)}</section>` : ''}
+  const doneCount = appts.filter((a) => a.status === 'done').length;
+  const kpis = [
+    { label: 'Patients today', value: appts.length, delta: `${doneCount} done`, deltaKind: 'good', barLabel: 'Chairside progress', barPct: appts.length ? Math.round((doneCount / appts.length) * 100) : 0, barColor: 'mint' },
+    { label: 'Post-op flags', value: flags.length, delta: flags.length ? 'Needs attention' : 'All clear', deltaKind: flags.length ? 'bad' : 'good', barLabel: 'Urgent clinical follow-up', barPct: flags.length ? 85 : 8, barColor: 'coral' },
+    { label: 'Lab results ready', value: results.length, delta: rejected.length ? `${rejected.length} re-collect` : 'Last 3 days', deltaKind: rejected.length ? 'bad' : 'good', barLabel: 'Completed lab work', barPct: results.length ? 75 : 10, barColor: 'sky', href: '/app/lab' },
+    { label: 'Undated treatments', value: undated.length, delta: drafts ? `${drafts} edu drafts` : 'Active plans', deltaKind: undated.length ? 'bad' : 'good', barLabel: 'Next sittings set', barPct: undated.length ? 45 : 100, barColor: 'lime', href: '/app/treatments' }
+  ];
+  return html`${kpiStrip(kpis)}
+    ${flags.length ? html`<section style="margin-bottom:18px"><header class="label" style="margin-bottom:8px">Post-op flags: reported pain or swelling</header>${callCards(flags)}</section>` : ''}
     <div class="role-split">
       <div class="stack">${schedule(req, appts, { chairside: true })}</div>
       <aside class="stack">
@@ -114,23 +139,23 @@ function deskView(req, ctx) {
   const fresh = db.get('SELECT COUNT(*) AS n FROM patients WHERE clinic_id = ? AND deleted_at IS NULL AND created_at > ?', clinic.id, addDays(nowIso(), -7)).n;
   const toPrint = db.all(`SELECT o.id, o.order_code, o.test_type, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id WHERE o.clinic_id = ? AND o.status = 'completed' AND o.delivery = 'print'`, clinic.id);
   const toSign = db.all(`SELECT f.id, f.title, f.patient_id, p.name AS pname FROM consent_forms f JOIN patients p ON p.id = f.patient_id WHERE f.clinic_id = ? AND f.status = 'pending' AND p.deleted_at IS NULL ORDER BY f.created_at`, clinic.id);
-  return html`<div class="stats">
-      ${stat(t('Expected'), count('booked'), `${appts.length} booked today`)}
-      ${stat(t('Waiting now'), count('arrived'), count('arrived') ? 'In the waiting room' : 'Nobody waiting', count('arrived') ? 'hot' : '', '/app/queue')}
-      ${stat(t('In consult'), count('in_consult'), `${count('done')} done`)}
-      ${retention ? stat(t('Call today'), tasks.length, 'Your list for today', tasks.length ? 'hot' : '', '/app/calls') : ''}
-      ${stat(t('No WhatsApp consent'), noConsent, 'Ask when they arrive', '', '/app/patients?filter=noconsent')}
-      ${stat(t('New patients this week'), fresh, 'Last 7 days')}
-    </div>
-    <div class="role-split">
-      <div class="stack">${schedule(req, appts)}</div>
-      <aside class="stack" style="margin-top:32px">
+  const kpis = [
+    { label: t('Expected'), value: count('booked'), delta: `${appts.length} booked`, barLabel: 'Checked in', barPct: appts.length ? Math.round(((count('arrived') + count('in_consult') + count('done')) / appts.length) * 100) : 0, barColor: 'mint', href: '/app/queue' },
+    { label: t('Waiting now'), value: count('arrived'), delta: `${count('in_consult')} in consult`, deltaKind: count('arrived') ? 'bad' : 'good', barLabel: 'Consults done', barPct: appts.length ? Math.round((count('done') / appts.length) * 100) : 0, barColor: 'lime', href: '/app/queue' },
+    ...(retention ? [{ label: t('Call today'), value: tasks.length, delta: `${toPrint.length} lab PDFs`, deltaKind: tasks.length ? 'bad' : 'good', barLabel: 'Calls remaining', barPct: tasks.length ? 70 : 10, barColor: 'coral', href: '/app/calls' }] : []),
+    { label: t('No WhatsApp consent'), value: noConsent, delta: `${fresh} new this week`, barLabel: 'Ask at reception', barPct: noConsent ? 40 : 100, barColor: 'sky', href: '/app/patients?filter=noconsent' }
+  ];
+  return html`${kpiStrip(kpis)}
+    <div class="b-grid" style="margin-bottom:20px">
+      ${calendarCard(clinic.id)}
+      <div class="stack">
         ${toPrint.length || toSign.length ? html`
           <section class="panel stack"><header class="label">Lab reports ready to print or hand over</header>${toPrint.length ? html`<ul class="list">${toPrint.map((o) => html`<li><span>${o.pname}<br><span class="small muted">${o.order_code} · ${o.test_type}</span></span><a class="btn sm" href="/app/lab/${o.id}">Open</a></li>`)}</ul>` : empty('Nothing to print', '')}</section>
           <section class="panel stack"><header class="label">Consent forms awaiting signature</header>${toSign.length ? html`<ul class="list">${toSign.slice(0, 8).map((f) => html`<li><span>${f.pname}<br><span class="small muted">${f.title}</span></span><a class="btn sm" href="/app/consent/${f.id}">Open</a></li>`)}</ul>` : empty('Nothing waiting', '')}</section>` : ''}
         ${retention && tasks.length ? html`<section class="panel stack"><header class="row between"><span class="label">${t('Call today')}</span><a class="small" href="/app/calls">See all ${tasks.length}</a></header>${callCards(tasks.slice(0, 4))}</section>` : ''}
-      </aside>
-    </div>`;
+      </div>
+    </div>
+    ${schedule(req, appts)}`;
 }
 
 router.get('/', (req, res, next) => (req.staff.role === 'lab' ? res.redirect('/app/lab') : next()), guard('appointments'), (req, res) => {

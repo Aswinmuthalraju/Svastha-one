@@ -2,6 +2,7 @@ import { html, raw, esc } from '../lib/html.js';
 import * as db from '../db.js';
 import { ROLE_LABEL, planAllows, homeFor } from '../lib/roles.js';
 import { translator, tamilAvailable, UI_LANGS } from '../lib/i18n.js';
+import { localDate, localToIso, addDaysDate, showTime } from '../lib/dates.js';
 import { config } from '../config.js';
 
 /* ---------- icons (stroke icons, 24px grid) ---------- */
@@ -35,13 +36,16 @@ const P = {
   scale: 'M12 3v18M7 21h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM5 21v-1a7 7 0 0114 0v1',
+  bell: 'M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0',
+  search: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.35-4.35',
+  chevDown: 'M6 9l6 6 6-6',
   tooth: 'M7 4c-2 0-3 2-3 4.5 0 3 1.5 5 2 8 .4 2.5 1 4.5 2 4.5s1.5-2.5 2.5-4.5c.4-.8 2.6-.8 3 0 1 2 1.5 4.5 2.5 4.5s1.6-2 2-4.5c.5-3 2-5 2-8C20 6 19 4 17 4c-1.8 0-3 1-5 1S8.8 4 7 4z'
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
 
 const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=7">';
 const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">';
-const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#EBF0F1">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
+const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#F4F5F4">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
 
 export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
   return '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=5" defer></script>') : ''}</body></html>`;
@@ -112,14 +116,107 @@ function navItems(req) {
   return items.filter((i) => i && (i.h !== undefined || !i.cap || can(i.cap)));
 }
 
-function navHtml(req) {
+function pillNavHtml(req) {
+  const items = navItems(req).filter((i) => i.h === undefined && i.href !== '/app/my-settings');
+  const path = req.baseUrl + (req.path === '/' ? '' : req.path);
+  const current = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/'));
+  const primary = items.slice(0, 5);
+  const extra = items.slice(5);
+  const extraActive = extra.some(current);
+  const link = (i) => html`<a href="${i.href}" title="${req.t(i.label)}" ${current(i) ? raw('aria-current="page"') : ''}><span>${req.t(i.label)}</span>${i.count ? html`<span class="d-pill-count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`;
+  return html`<nav class="d-pill-nav" aria-label="Main"><div class="d-pill-track">${primary.map(link)}${extra.length ? html`<details class="d-more ${extraActive ? 'active' : ''}"><summary><span>More</span>${icon('chevDown')}</summary><div class="d-pop-menu">${extra.map(link)}</div></details>` : ''}</div></nav>`;
+}
+
+function mobileNavHtml(req) {
   const items = navItems(req);
   const clean = items.filter((it, i) => it.h === undefined || (items[i + 1] && items[i + 1].h === undefined));
   const path = req.baseUrl + (req.path === '/' ? '' : req.path);
   const current = (i) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + '/'));
-  return html`<nav class="nav" aria-label="Main">${clean.map((i) => i.h !== undefined
+  return html`<nav class="nav" aria-label="Mobile menu">${clean.map((i) => i.h !== undefined
     ? (i.h ? html`<h4>${req.t(i.h)}</h4>` : html`<hr>`)
     : html`<a href="${i.href}" title="${req.t(i.label)}" ${current(i) ? raw('aria-current="page"') : ''}>${icon(i.icon)}<span>${req.t(i.label)}</span>${i.count ? html`<span class="count" aria-label="${i.count} open">${i.count}</span>` : ''}</a>`)}</nav>`;
+}
+
+const initials = (name) => String(name || 'S').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+
+function liveRail(req) {
+  const { clinic, role, can } = req.staff;
+  const t = req.t;
+  if (role === 'lab') {
+    const orders = db.all(`SELECT o.*, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id
+      WHERE o.clinic_id = ? AND o.status IN ('requested','in_progress','rejected') ORDER BY CASE o.urgency WHEN 'urgent' THEN 0 ELSE 1 END, o.created_at LIMIT 14`, clinic.id);
+    return html`<div class="d-rail-head"><h2>${t('Lab queue')}</h2><span class="d-rail-count">${orders.length}</span></div>
+      <div class="d-rail-search">${icon('search')}<input type="search" placeholder="Search order or patient" aria-label="Search lab queue" data-rail-search></div>
+      <div class="d-rail-list">${orders.length ? orders.map((o, idx) => html`<a class="d-qcard pastel-${idx % 3} ${o.urgency === 'urgent' ? 'urgent' : ''}" href="/app/lab/${o.id}" data-rail-card data-status="${o.status}" data-q="${o.order_code.toLowerCase()} ${o.pname.toLowerCase()} ${o.test_type.toLowerCase()}">
+        <div class="d-qcard-top"><div class="d-avatar">${initials(o.pname)}</div><div class="d-qcard-info"><strong>${o.pname}</strong><small>${o.test_type}</small></div><span class="d-qcard-num mono">${o.order_code.split('-').pop()}</span></div>
+        <div class="d-qcard-foot">${statusChip(o.status, t)}${o.urgency === 'urgent' ? chip('Urgent', 'alert') : ''}</div>
+      </a>`) : html`<div class="empty"><b>No open orders</b>New orders appear here.</div>`}</div>`;
+  }
+  if (role === 'admin') {
+    const erasures = db.all(`SELECT t.id, t.patient_id, p.name AS pname, t.approved_at FROM tasks t JOIN patients p ON p.id = t.patient_id WHERE t.clinic_id = ? AND t.kind = 'erasure_request' AND t.resolved_at IS NULL ORDER BY t.created_at DESC LIMIT 10`, clinic.id);
+    const gaps = db.all(`SELECT u.name, m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.clinic_id = ? AND m.active = 1 AND (m.role = 'dentist' OR (m.role = 'owner' AND m.is_dentist = 1)) AND (m.qualification IS NULL OR m.council_reg IS NULL)`, clinic.id);
+    return html`<div class="d-rail-head"><h2>Admin Queue</h2><span class="d-rail-count">${erasures.length + gaps.length}</span></div>
+      <div class="d-rail-list">
+        ${erasures.map((e, idx) => html`<a class="d-qcard pastel-${idx % 3}" href="/app/patients/${e.patient_id}">
+          <div class="d-qcard-top"><div class="d-avatar">${initials(e.pname)}</div><div class="d-qcard-info"><strong>${e.pname}</strong><small>${e.approved_at ? 'Ready for admin erasure' : 'Awaiting owner approval'}</small></div></div>
+        </a>`)}
+        ${gaps.map((g) => html`<a class="d-qcard pastel-1" href="/app/team">
+          <div class="d-qcard-top"><div class="d-avatar">${initials(g.name)}</div><div class="d-qcard-info"><strong>${g.name}</strong><small>Missing qualification / reg no.</small></div></div>
+        </a>`)}
+        ${!erasures.length && !gaps.length ? html`<div class="empty"><b>All clear</b>No pending credential gaps or erasures.</div>` : ''}
+      </div>`;
+  }
+  const today = localDate();
+  const from = localToIso(today, '00:00');
+  const to = localToIso(addDaysDate(today, 1), '00:00');
+  const appts = db.all(`SELECT a.id, a.patient_id, a.starts_at, a.reason, a.status, p.name AS pname
+    FROM appointments a JOIN patients p ON p.id = a.patient_id
+    WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.starts_at < ? AND a.status != 'cancelled'
+    ORDER BY CASE a.status WHEN 'arrived' THEN 0 WHEN 'in_consult' THEN 1 WHEN 'booked' THEN 2 ELSE 3 END, a.starts_at LIMIT 24`, clinic.id, from, to);
+  const nextAction = { booked: ['arrived', t('Arrived')], arrived: ['in_consult', t('Start consult')], in_consult: ['done', t('Finish')] };
+  return html`<div class="d-rail-head"><h2>Patient Queue</h2><span class="d-rail-count">${appts.filter((a) => a.status !== 'done' && a.status !== 'no_show').length}</span></div>
+    <div class="d-rail-search">${icon('search')}<input type="search" placeholder="Search for patient" aria-label="Search for patient" data-rail-search></div>
+    <div class="d-rail-filters" role="group" aria-label="Filter queue">
+      <button type="button" class="active" data-rail-filter="all">All</button>
+      <button type="button" data-rail-filter="booked">Booked</button>
+      <button type="button" data-rail-filter="arrived">Waiting</button>
+    </div>
+    <div class="d-rail-list">
+      ${appts.length ? appts.map((a, idx) => {
+        const act = can('appointments') ? nextAction[a.status] : null;
+        return html`<div class="d-qcard pastel-${idx % 3}" data-rail-card data-status="${a.status}" data-q="${a.pname.toLowerCase()} ${(a.reason || '').toLowerCase()}">
+          <div class="d-qcard-top">
+            <div class="d-avatar">${initials(a.pname)}</div>
+            <div class="d-qcard-info"><a class="d-qcard-name" href="/app/patients/${a.patient_id}">${a.pname}</a><small>${a.reason || 'Visit'} · ${showTime(a.starts_at)}</small></div>
+            <span class="d-qcard-num mono">${String(idx + 1).padStart(2, '0')}</span>
+          </div>
+          <div class="d-qcard-foot">
+            ${statusChip(a.status, t)}
+            <span class="d-qcard-btns">
+              <a class="d-icon-btn" href="/app/patients/${a.patient_id}" title="Open patient record">${icon('file')}</a>
+              ${act ? html`<form method="post" action="/app/appointments/${a.id}/advance" class="inline-form"><input type="hidden" name="status" value="${act[0]}"><button class="d-pill-act" type="submit">${act[1]}</button></form>` : ''}
+            </span>
+          </div>
+        </div>`;
+      }) : html`<div class="empty"><b>Queue is clear</b>No appointments booked today.</div>`}
+    </div>`;
+}
+
+function notificationsPopover(req) {
+  const { clinic, role } = req.staff;
+  const alerts = [];
+  const tasks = db.get('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL', clinic.id).n;
+  if (tasks && role !== 'lab') alerts.push({ href: '/app/calls', label: `${tasks} open call-today item${tasks > 1 ? 's' : ''}` });
+  if (['owner', 'dentist'].includes(role) && planAllows(clinic, 'education')) {
+    const drafts = db.get("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'", clinic.id).n;
+    if (drafts) alerts.push({ href: '/app/content', label: `${drafts} education draft${drafts > 1 ? 's' : ''} awaiting approval` });
+  }
+  const readyLab = db.get("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status = 'completed' AND delivery = 'print'", clinic.id).n;
+  if (readyLab && role === 'front_desk') alerts.push({ href: '/app/lab/done', label: `${readyLab} lab report${readyLab > 1 ? 's' : ''} ready to print` });
+  const openLab = db.get("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress')", clinic.id).n;
+  if (openLab && role === 'lab') alerts.push({ href: '/app/lab', label: `${openLab} open lab order${openLab > 1 ? 's' : ''}` });
+  return html`<details class="d-pop"><summary class="d-circle-btn" aria-label="Notifications">${icon('bell')}${alerts.length ? html`<span class="d-bell-dot" aria-hidden="true"></span>` : ''}</summary>
+    <div class="d-pop-menu right">${alerts.length ? alerts.map((a) => html`<a href="${a.href}">${a.label}</a>`) : html`<span class="small muted" style="padding:8px 10px;display:block">No new alerts</span>`}</div></details>`;
 }
 
 export function flashBox(req) {
@@ -130,17 +227,44 @@ export function staffPage(req, { title, body }) {
   const { user, clinic, membership, memberships, role } = req.staff;
   const t = req.t;
   const switcher = (key) => (memberships.length > 1
-    ? html`<form method="post" action="/app/switch" class="clinic-switch"><label class="mono" for="cs-${key}">${t('Clinic')}</label><select id="cs-${key}" name="clinicId" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select><noscript><button class="btn sm" type="submit">Switch</button></noscript></form>`
-    : html`<div class="clinic-switch"><div class="mono">${t('Clinic')}</div><strong>${clinic.name}</strong></div>`);
+    ? html`<form method="post" action="/app/switch" class="d-clinic-switch"><label class="hide" for="cs-${key}">${t('Clinic')}</label><select id="cs-${key}" name="clinicId" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select><noscript><button class="btn sm" type="submit">Switch</button></noscript></form>`
+    : html`<span class="d-clinic-pill">${clinic.name}</span>`);
   const brand = html`<a class="brand" href="${homeFor(role)}">${clinicLogo(clinic, 'logo sm')}<span>Svastha One</span></a>`;
-  const foot = html`<div class="side-foot"><div class="who-am-i"><strong>${user.name}</strong>${roleChip(membership, t)}</div>${langToggle(req.lang)}<form method="post" action="/logout"><button class="btn sm quiet" type="submit">${icon('out')} <span>${t('Sign out')}</span></button></form></div>`;
   const banners = html`${draftNote(req.lang)}${user.must_change_password ? html`<div class="callout" style="margin-bottom:18px">You are using a temporary password. <a href="/app/my-settings">Choose your own</a>.</div>` : ''}`;
   return document_({
-    title: `${title} · ${clinic.name}`, lang: req.lang, bodyClass: `staff ${accentClass(clinic)}`,
+    title: `${title} · ${clinic.name}`, lang: req.lang, bodyClass: `staff d-app-body ${accentClass(clinic)}`,
     head: '<link rel="manifest" href="/staff.webmanifest">',
-    body: html`<div class="app" data-greet-id="${user.id}" data-greet-user="${user.name}" data-greet-clinic="${clinic.name}"><aside class="side" aria-label="Sidebar">${brand}${switcher('side')}${navHtml(req)}${foot}</aside>
-      <div class="content"><header class="topbar">${brand}${roleChip(membership, t)}<details><summary>${t('Menu')}</summary><div class="menu stack">${switcher('menu')}${navHtml(req)}${foot}</div></details></header>
-      <main id="main" class="main">${flashBox(req)}${banners}${body}</main></div></div>`
+    body: html`<div class="d-app" data-greet-id="${user.id}" data-greet-user="${user.name}" data-greet-clinic="${clinic.name}">
+      <header class="d-header">
+        <div class="d-header-left">
+          <button type="button" class="d-rail-toggle" data-rail-toggle aria-label="Toggle queue">${icon('queue')}<span>Queue</span></button>
+          ${brand}${switcher('head')}
+        </div>
+        ${pillNavHtml(req)}
+        <div class="d-header-right">
+          ${langToggle(req.lang)}
+          ${notificationsPopover(req)}
+          <a class="d-circle-btn" href="/app/my-settings" title="${t('My settings')}" aria-label="${t('My settings')}">${icon('settings')}</a>
+          <details class="d-pop d-user-pop">
+            <summary class="d-user-btn">${html`<span class="d-user-av">${initials(user.name)}</span>`}${roleChip(membership, t)}</summary>
+            <div class="d-pop-menu right">
+              <div class="d-pop-head"><strong>${user.name}</strong>${roleChip(membership, t)}</div>
+              <a href="/app/my-settings">${t('My settings')}</a>
+              <form method="post" action="/logout"><button class="d-pop-logout" type="submit">${icon('out')} <span>${t('Sign out')}</span></button></form>
+            </div>
+          </details>
+          <details class="d-pop d-mobile-nav">
+            <summary class="d-circle-btn" aria-label="${t('Menu')}">${icon('list')}</summary>
+            <div class="d-pop-menu right d-mobile-drawer">${switcher('menu')}${mobileNavHtml(req)}</div>
+          </details>
+        </div>
+      </header>
+      <div class="d-shell">
+        <aside class="d-rail" aria-label="Live queue">${liveRail(req)}</aside>
+        <div class="d-rail-backdrop" data-rail-close></div>
+        <main id="main" class="main d-main">${flashBox(req)}${banners}${body}</main>
+      </div>
+    </div>`
   });
 }
 

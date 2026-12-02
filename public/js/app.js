@@ -390,7 +390,7 @@
   }
 
   // Auto-show once per browser session when entering the staff dashboard
-  var appShell = document.querySelector('.app[data-greet-user]');
+  var appShell = document.querySelector('.d-app[data-greet-user], .app[data-greet-user]');
   if (appShell) {
     var sessionKey = 'sv_greet_shown_' + (appShell.getAttribute('data-greet-id') || 'staff');
     var alreadyShown = null;
@@ -404,4 +404,66 @@
       });
     }
   }
+
+  // Live Patient Queue Rail: search, status filter pills, and mobile/tablet drawer
+  var railSearch = document.querySelector('[data-rail-search]');
+  var railFilters = $$('[data-rail-filter]');
+  var railCards = $$('[data-rail-card]');
+  var activeFilter = 'all';
+  function filterRail() {
+    var q = railSearch ? railSearch.value.trim().toLowerCase() : '';
+    railCards.forEach(function (card) {
+      var st = card.getAttribute('data-status') || '';
+      var hay = card.getAttribute('data-q') || '';
+      var okFilter = activeFilter === 'all' || st === activeFilter;
+      var okQuery = !q || hay.indexOf(q) > -1;
+      card.hidden = !(okFilter && okQuery);
+    });
+  }
+  if (railSearch) railSearch.addEventListener('input', filterRail);
+  railFilters.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activeFilter = btn.getAttribute('data-rail-filter') || 'all';
+      railFilters.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      filterRail();
+    });
+  });
+  var railToggle = document.querySelector('[data-rail-toggle]');
+  var railClose = document.querySelector('[data-rail-close]');
+  if (railToggle) railToggle.addEventListener('click', function () { document.body.classList.toggle('rail-open'); });
+  if (railClose) railClose.addEventListener('click', function () { document.body.classList.remove('rail-open'); });
+
+  // Interactive Dot-Grid Calendar Popover
+  $$('[data-calendar]').forEach(function (cal) {
+    var pop = cal.querySelector('[data-cal-popover]');
+    if (!pop) return;
+    var closeBtn = cal.querySelector('[data-cal-close]');
+    cal.addEventListener('click', function (e) {
+      var dot = e.target.closest('[data-cal-day]');
+      if (!dot) return;
+      $$('[data-cal-day]', cal).forEach(function (d) { d.classList.remove('selected'); });
+      dot.classList.add('selected');
+      pop.querySelector('[data-cal-p-title]').textContent = dot.getAttribute('data-cal-label');
+      pop.querySelector('[data-cal-p-total]').textContent = dot.getAttribute('data-cal-total') + ' visits';
+      pop.querySelector('[data-cal-p-done]').textContent = dot.getAttribute('data-cal-done');
+      pop.querySelector('[data-cal-p-booked]').textContent = dot.getAttribute('data-cal-booked');
+      pop.querySelector('[data-cal-p-noshow]').textContent = dot.getAttribute('data-cal-noshow');
+      pop.hidden = false;
+    });
+    if (closeBtn) closeBtn.addEventListener('click', function () { pop.hidden = true; });
+  });
+
+  // Interactive SVG Spline Chart Hover Tooltip
+  $$('[data-spline-chart]').forEach(function (chart) {
+    var tip = chart.querySelector('[data-chart-tip]');
+    if (!tip) return;
+    $$('[data-pt-label]', chart).forEach(function (pt) {
+      pt.addEventListener('mouseenter', function () {
+        var done = pt.getAttribute('data-pt-done');
+        var total = pt.getAttribute('data-pt-total');
+        var lbl = pt.getAttribute('data-pt-label');
+        tip.innerHTML = '<strong>' + done + ' / ' + total + '</strong><span>' + lbl + ' completed</span>';
+      });
+    });
+  });
 })();
