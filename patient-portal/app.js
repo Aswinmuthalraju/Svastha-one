@@ -51,6 +51,7 @@ export function createPatientApp() {
       title: clinic ? `${clinic.name} · Patient Portal` : 'Svastha One · Patient Portal',
       lang: req.lang,
       clinic,
+      head: '<link rel="stylesheet" href="/patient-css/patient.css?v=4">',
       body: html`<div class="greet-shell" data-entry-greet data-greet-title="${greetTitle}" data-greet-clinic="${clinicLabel}" data-greet-fresh="0">
         <header class="greet-topbar">
           <div class="greet-brand-wrap">
