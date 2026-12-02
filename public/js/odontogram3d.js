@@ -692,15 +692,16 @@
       if (el2d) el2d.classList.add('picked');
 
       if (infoEl) {
-        var html = '<strong>Tooth ' + escapeHtml(t.code) + (t.isExtra ? ' (Extra · ' + escapeHtml(t.positionLabel || '') + ')' : '') + '</strong> · ' +
+        var tr = window.svTr || function (s) { return s; };
+        var html = '<strong>' + tr('Tooth') + ' ' + escapeHtml(t.code) + (t.isExtra ? ' (' + escapeHtml(t.positionLabel || '') + ')' : '') + '</strong> · ' +
           '<span class="chip">' + escapeHtml(t.label) + '</span>';
         if (t.severity) html += ' <span class="small muted">(' + escapeHtml(t.severity) + ')</span>';
         if (t.patientNote) html += '<p style="margin:6px 0 0">' + escapeHtml(t.patientNote) + '</p>';
-        else if (data.forPatient) html += '<p class="small muted" style="margin:6px 0 0">' + (t.condition === 'healthy' ? 'No issues recorded on this tooth.' : 'Your dentist recorded this condition.') + '</p>';
-        if (!data.forPatient && t.notes) html += '<p class="small muted" style="margin:6px 0 0">Clinical note: ' + escapeHtml(t.notes) + '</p>';
+        else if (data.forPatient) html += '<p class="small muted" style="margin:6px 0 0">' + tr(t.condition === 'healthy' ? 'No issues recorded on this tooth.' : 'Your dentist recorded this condition.') + '</p>';
+        if (!data.forPatient && t.notes) html += '<p class="small muted" style="margin:6px 0 0">' + tr('Clinical note:') + ' ' + escapeHtml(t.notes) + '</p>';
         if (!data.forPatient) {
           var editUrl = root.getAttribute('data-edit-base');
-          if (editUrl) html += '<p style="margin:8px 0 0"><a class="btn sm primary" href="' + editUrl + '&tooth=' + encodeURIComponent(t.code) + '#tooth">Edit tooth ' + escapeHtml(t.code) + '</a></p>';
+          if (editUrl) html += '<p style="margin:8px 0 0"><a class="btn sm primary" href="' + editUrl + '&tooth=' + encodeURIComponent(t.code) + '#tooth">' + tr('Edit tooth') + ' ' + escapeHtml(t.code) + '</a></p>';
         }
         infoEl.innerHTML = html;
         infoEl.hidden = false;
@@ -739,10 +740,11 @@
     var gumsBtn = root.querySelector('[data-odo-gums]');
     if (gumsBtn) {
       gumsBtn.addEventListener('click', function () {
+        var tr = window.svTr || function (s) { return s; };
         showGums = !showGums;
         targetGumAlpha = showGums ? GUM[3] : 0.0;
         gumsBtn.setAttribute('aria-pressed', String(showGums));
-        gumsBtn.textContent = showGums ? 'Hide gums' : 'Show gums';
+        gumsBtn.textContent = tr(showGums ? 'Hide gums' : 'Show gums');
         dirty = true;
       });
     }
@@ -750,10 +752,11 @@
     // 3D / 2D toggle
     if (toggleBtn && stage3d && fallback) {
       toggleBtn.addEventListener('click', function () {
+        var tr = window.svTr || function (s) { return s; };
         var show2d = fallback.hidden;
         fallback.hidden = !show2d;
         stage3d.hidden = show2d;
-        toggleBtn.textContent = show2d ? 'Show 3D model' : 'Show 2D chart';
+        toggleBtn.textContent = tr(show2d ? 'Show 3D model' : 'Show 2D chart');
         toggleBtn.setAttribute('aria-pressed', show2d ? 'true' : 'false');
         if (!show2d) markDirty();
       });

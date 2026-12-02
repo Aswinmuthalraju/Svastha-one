@@ -32,13 +32,13 @@ router.get('/login', (req, res) => {
   const last = req.query.switch ? null : readLastPatient(req);
   const prefill = typeof req.query.phone === 'string' ? req.query.phone : (last?.phone ? last.phone.slice(3) : '');
   res.send(ptAuth({
-    title: 'Patient sign in', lang: req.lang,
-    body: html`<div class="panel stack"><h1>Your visits and records</h1>
-      ${last && prefill ? html`<p class="muted">Welcome back, <strong>${last.name.split(' ')[0]}</strong>. Tap Send code to get a 6-digit WhatsApp code. <a href="/p/login?switch=1">Use a different number</a></p>`
+    title: req.t('Patient sign in'), lang: req.lang,
+    body: html`<div class="panel stack"><h1>${req.t('Patient sign in')}</h1>
+      ${last && prefill ? html`<p class="muted">${req.t('Welcome back, ')}<strong>${last.name.split(' ')[0]}</strong>. <a href="/p/login?switch=1">${req.t('Use a different number')}</a></p>`
         : html`<p class="muted">Enter the mobile number you gave your clinic. We send a 6-digit code on WhatsApp.</p>`}
       ${req.flash ? html`<div class="flash error" role="alert">${req.flash.msg}</div>` : ''}
-      <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" value="${prefill}" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
-      <button class="btn primary block" type="submit" style="min-height:46px">Send code</button></form></div>`
+      <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">${req.t('Mobile number')}</label><input id="phone" name="phone" value="${prefill}" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
+      <button class="btn primary block" type="submit" style="min-height:46px">${req.t('Send code')}</button></form></div>`
   }));
 });
 
@@ -64,12 +64,12 @@ router.get('/verify', (req, res) => {
   const phone = normalizePhone(req.query.phone);
   if (!phone) return res.redirect('/p/login');
   res.send(ptAuth({
-    title: 'Enter code',
-    body: html`<div class="panel stack"><h1>Enter your code</h1><p class="muted">If ${maskPhone(phone)} is registered with a clinic, a code is on its way on WhatsApp.</p>
+    title: req.t('Enter your code'), lang: req.lang,
+    body: html`<div class="panel stack"><h1>${req.t('Enter your code')}</h1><p class="muted">If ${maskPhone(phone)} is registered with a clinic, a code is on its way on WhatsApp.</p>
       ${req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="status">${req.flash.msg}</div>` : ''}
       <form method="post" action="/p/verify" class="stack"><input type="hidden" name="phone" value="${phone}">
-      <div class="field"><label for="code">6-digit code</label><input id="code" name="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>
-      <button class="btn primary block" type="submit" style="min-height:46px">Sign in</button></form><p class="small"><a href="/p/login">Use a different number</a></p></div>`
+      <div class="field"><label for="code">${req.t('6-digit code')}</label><input id="code" name="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>
+      <button class="btn primary block" type="submit" style="min-height:46px">${req.t('Sign in')}</button></form><p class="small"><a href="/p/login">${req.t('Use a different number')}</a></p></div>`
   }));
 });
 
@@ -103,7 +103,7 @@ router.post('/forget', (_req, res) => {
   res.clearCookie('sv_last_patient', { path: '/' });
   res.redirect('/');
 });
-router.get('/offline', (req, res) => res.send(ptAuth({ title: 'Offline', body: html`<div class="panel stack"><h1>You are offline</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">Try again</a></div>` })));
+router.get('/offline', (req, res) => res.send(ptAuth({ title: req.t('You are offline'), lang: req.lang, body: html`<div class="panel stack"><h1>${req.t('You are offline')}</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">${req.t('Try again')}</a></div>` })));
 
 /* ---------- consent signing on the patient's own phone: the one-time link is the credential ---------- */
 const linkForm = (req) => {
@@ -190,7 +190,7 @@ router.get('/', (req, res) => {
           ${plans.map((tr) => { const doneN = tr.sittings.filter((s) => s.status === 'done').length; const nowIdx = tr.sittings.findIndex((s) => s.status !== 'done');
             return html`<section class="panel"><p class="label">${t('Treatment plan')}</p><h2 style="margin-top:6px">${tr.name}</h2><p class="muted">${doneN} of ${tr.total_sittings} sittings done</p>
               <ol class="plan-steps">${tr.sittings.map((s, i) => html`<li class="${s.status === 'done' ? 'done' : i === nowIdx ? 'now' : ''}"><span class="pip"></span><span><strong>Sitting ${s.seq}</strong> ${s.status === 'done' ? html`<span class="muted">· done</span>` : s.scheduled_at ? html`<br><span class="muted">${showDateTime(s.scheduled_at)}</span>` : html`<br><span class="muted">Date to be set by your dentist</span>`}</span></li>`)}</ol></section>`; })}
-          ${recall ? html`<section class="panel"><p class="label">${t('Routine care')}</p><h2 style="margin-top:6px">${recall.label}</h2><p class="muted">${recall.due_on <= localDate() ? 'Due now' : `Due ${showLocalDate(recall.due_on)}`}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">Book a time</a></div></section>` : ''}
+          ${recall ? html`<section class="panel"><p class="label">${t('Routine care')}</p><h2 style="margin-top:6px">${recall.label}</h2><p class="muted">${recall.due_on <= localDate() ? 'Due now' : `Due ${showLocalDate(recall.due_on)}`}</p><div style="margin-top:12px"><a class="btn primary" href="/c/${clinic.slug}/book">${t('Book a time')}</a></div></section>` : ''}
           <section class="panel stack"><p class="label">${clinic.name}</p><p class="small muted"><a href="tel:${clinic.phone}">${clinic.phone}</a></p><p><a class="btn quiet" href="${share}" target="_blank" rel="noopener noreferrer">Share the booking link on WhatsApp</a></p></section>
         </div>
       </div>`
@@ -203,13 +203,14 @@ router.get('/appointments', (req, res) => {
   const clinic = D.getClinic(p.clinic_id);
   const up = db.all("SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status = 'booked' AND starts_at > ? ORDER BY starts_at", p.id, clinic.id, nowIso());
   const past = db.all("SELECT * FROM appointments WHERE patient_id = ? AND clinic_id = ? AND status IN ('done','no_show','cancelled') ORDER BY starts_at DESC LIMIT 10", p.id, clinic.id);
+  const t = req.t;
   res.send(patientPage(req, {
     clinic, title: 'Visits', tab: 'appointments',
-    body: html`${whoSwitch(req, p, '/p/appointments')}<h1>${req.t('Visits')}</h1>
-      <section class="stack" style="margin-top:14px"><p class="label">${req.t('Upcoming')}</p>${up.length ? up.map((a) => html`<div class="panel"><p class="big-time">${showDateTime(a.starts_at)}</p><p class="muted">${a.reason || 'Visit'}</p>
-        <form method="post" action="/p/appointments/${a.id}/cancel" class="row" style="margin-top:12px" data-confirm="Cancel this visit? The clinic will help you pick a new time."><input type="hidden" name="who" value="${p.id}"><button class="btn danger" type="submit">Cancel or reschedule</button></form></div>`)
-        : empty('No upcoming visits', html`<a href="/c/${clinic.slug}/book">Book a visit</a>`)}</section>
-      <section class="stack" style="margin-top:24px"><p class="label">${req.t('Earlier')}</p>${past.length ? html`<ul class="list">${past.map((a) => html`<li><span>${showDateYear(a.starts_at)}<br><span class="small muted">${a.reason || 'Visit'}</span></span>${statusChip(a.status)}</li>`)}</ul>` : html`<p class="muted">Nothing yet.</p>`}</section>`
+    body: html`${whoSwitch(req, p, '/p/appointments')}<h1>${t('Visits')}</h1>
+      <section class="stack" style="margin-top:14px"><p class="label">${t('Upcoming')}</p>${up.length ? up.map((a) => html`<div class="panel"><p class="big-time">${showDateTime(a.starts_at)}</p><p class="muted">${a.reason || 'Visit'}</p>
+        <form method="post" action="/p/appointments/${a.id}/cancel" class="row" style="margin-top:12px" data-confirm="Cancel this visit? The clinic will help you pick a new time."><input type="hidden" name="who" value="${p.id}"><button class="btn danger" type="submit">${t('Cancel or reschedule')}</button></form></div>`)
+        : empty(t('No upcoming visits'), html`<a href="/c/${clinic.slug}/book">${t('Book a visit')}</a>`)}</section>
+      <section class="stack" style="margin-top:24px"><p class="label">${t('Earlier')}</p>${past.length ? html`<ul class="list">${past.map((a) => html`<li><span>${showDateYear(a.starts_at)}<br><span class="small muted">${a.reason || 'Visit'}</span></span>${statusChip(a.status, t)}</li>`)}</ul>` : html`<p class="muted">${t('Nothing yet.')}</p>`}</section>`
   }));
 });
 router.post('/appointments/:id/cancel', (req, res) => {
@@ -236,15 +237,16 @@ router.get('/teeth', (req, res) => {
   const dentition = req.query.set === 'primary' ? 'primary' : 'adult';
   const payload = Teeth.buildChartPayload(clinic.id, p.id, dentition, { forPatient: true });
   const noted = payload.teeth.filter((t) => t.condition !== 'healthy' || t.patientNote);
+  const t = req.t;
   res.send(patientPage(req, {
     clinic, title: 'My Teeth', tab: 'teeth',
     body: html`${whoSwitch(req, p, '/p/teeth')}
-      <div class="row between" style="margin-bottom:12px"><h1>My Teeth</h1>
-        <nav class="seg" aria-label="Dentition"><a href="/p/teeth?who=${p.id}" ${dentition === 'adult' ? raw('aria-current="page"') : ''}>Adult</a><a href="/p/teeth?who=${p.id}&set=primary" ${dentition === 'primary' ? raw('aria-current="page"') : ''}>Primary</a></nav>
+      <div class="row between" style="margin-bottom:12px"><h1>${t('My Teeth')}</h1>
+        <nav class="seg" aria-label="Dentition"><a href="/p/teeth?who=${p.id}" ${dentition === 'adult' ? raw('aria-current="page"') : ''}>${t('Adult')}</a><a href="/p/teeth?who=${p.id}&set=primary" ${dentition === 'primary' ? raw('aria-current="page"') : ''}>${t('Primary')}</a></nav>
       </div>
       <p class="muted" style="margin-bottom:14px">Your personal 3D dental model from ${clinic.name}. Tap any tooth to see its condition and your dentist's explanation.</p>
-      ${odontogramWidget({ payload, forPatient: true })}
-      ${noted.length ? html`<h2 style="margin-top:22px">Dentist notes</h2><ul class="list" style="margin-top:10px">${noted.map((t) => html`<li><span><strong>Tooth ${t.code}${t.isExtra ? ` (${t.positionLabel})` : ''}</strong> · ${t.label}${t.patientNote ? html`<br><span class="small">${t.patientNote}</span>` : ''}</span></li>`)}</ul>` : ''}`
+      ${odontogramWidget({ payload, forPatient: true, t })}
+      ${noted.length ? html`<h2 style="margin-top:22px">${t('Dentist notes')}</h2><ul class="list" style="margin-top:10px">${noted.map((x) => html`<li><span><strong>${t('Tooth')} ${x.code}${x.isExtra ? ` (${x.positionLabel})` : ''}</strong> · ${t(x.label)}${x.patientNote ? html`<br><span class="small">${x.patientNote}</span>` : ''}</span></li>`)}</ul>` : ''}`
   }));
 });
 
@@ -257,21 +259,22 @@ router.get('/records', (req, res) => {
   const docs = db.all('SELECT * FROM documents WHERE patient_id = ? AND clinic_id = ? AND shared = 1 ORDER BY created_at DESC', p.id, clinic.id);
   const label = { prescription: 'Prescription', xray: 'X-ray', report: 'Report', note: 'Note', lab: 'Lab report', consent: 'Consent' };
   const bills = db.all("SELECT * FROM invoices WHERE patient_id = ? AND clinic_id = ? AND status != 'void' ORDER BY created_at DESC LIMIT 30", p.id, clinic.id);
+  const t = req.t;
   res.send(patientPage(req, {
     clinic, title: 'Records', tab: 'records',
-    body: html`${whoSwitch(req, p, '/p/records')}<h1>${req.t('Records')}</h1><p class="muted">Shared by ${clinic.name}.</p>
-      ${rxList.length ? html`<h2 style="margin-top:20px">Prescriptions</h2><div class="stack" style="margin-top:10px">${rxList.map((r) => html`<article class="panel">
+    body: html`${whoSwitch(req, p, '/p/records')}<h1>${t('Records')}</h1><p class="muted">Shared by ${clinic.name}.</p>
+      ${rxList.length ? html`<h2 style="margin-top:20px">${t('Prescriptions')}</h2><div class="stack" style="margin-top:10px">${rxList.map((r) => html`<article class="panel">
         <div class="row between"><strong>${r.prescription_number}</strong>${chip('Prescription', 'accent')}</div>
         <p class="small muted">${showDateYear(r.created_at)} · Dr. ${r.dentist_name}${r.council_reg ? ` (Reg. ${r.council_reg})` : ''}</p>
         ${r.diagnosis ? html`<p class="small" style="margin-top:6px"><strong>Diagnosis:</strong> ${r.diagnosis}</p>` : ''}
         <ul class="list" style="margin-top:8px">${r.items.map((it) => html`<li><span><strong>${it.medicine_name}</strong> · ${it.dose}<br><span class="small muted">${it.frequency} · ${it.duration}${it.instructions ? ` · ${it.instructions}` : ''}</span></span></li>`)}</ul>
         ${r.advice ? html`<p class="small" style="margin-top:8px">${r.advice}</p>` : ''}
-        <p style="margin-top:12px"><a class="btn quiet" href="/p/prescriptions/${r.id}/pdf">Download PDF</a></p>
+        <p style="margin-top:12px"><a class="btn quiet" href="/p/prescriptions/${r.id}/pdf">${t('Download PDF')}</a></p>
       </article>`)}</div>` : ''}
       <div class="stack" style="margin-top:14px">${docs.length ? docs.map((d) => html`<article class="panel"><div class="row between"><strong>${d.title}</strong>${chip(label[d.kind])}</div><p class="small muted">${showDateYear(d.created_at)}</p>
-        ${d.body ? html`<p style="margin-top:10px;white-space:pre-wrap">${d.body}</p>` : ''}${d.path ? html`<p style="margin-top:12px"><a class="btn" href="${signFileLink(d.id, 10)}" target="_blank" rel="noopener">${req.t('Open file')}</a></p>` : !d.addendum_of ? html`<p style="margin-top:12px"><a class="btn quiet" href="/p/documents/${d.id}/pdf">Download</a></p>` : ''}</article>`)
-        : (!rxList.length ? empty('No records yet', 'Prescriptions, X-rays and reports your clinic shares will appear here.') : '')}</div>
-      ${bills.length ? html`<h2 style="margin-top:24px">Bills</h2><ul class="list" style="margin-top:10px">${bills.map((i) => html`<li><span><strong>${i.number}</strong><br><span class="small muted">${showDateYear(i.created_at)} · ${rupees(i.total)}${i.status === 'open' ? ` · ${rupees(i.total - i.paid)} due` : ' · paid'}</span></span><a class="btn sm" href="/p/bills/${i.id}/pdf">Download</a></li>`)}</ul>` : ''}`
+        ${d.body ? html`<p style="margin-top:10px;white-space:pre-wrap">${d.body}</p>` : ''}${d.path ? html`<p style="margin-top:12px"><a class="btn" href="${signFileLink(d.id, 10)}" target="_blank" rel="noopener">${t('Open file')}</a></p>` : !d.addendum_of ? html`<p style="margin-top:12px"><a class="btn quiet" href="/p/documents/${d.id}/pdf">${t('Download')}</a></p>` : ''}</article>`)
+        : (!rxList.length ? empty(t('No records yet'), 'Prescriptions, X-rays and reports your clinic shares will appear here.') : '')}</div>
+      ${bills.length ? html`<h2 style="margin-top:24px">${t('Bills')}</h2><ul class="list" style="margin-top:10px">${bills.map((i) => html`<li><span><strong>${i.number}</strong><br><span class="small muted">${showDateYear(i.created_at)} · ${rupees(i.total)}${i.status === 'open' ? ` · ${rupees(i.total - i.paid)} due` : ' · paid'}</span></span><a class="btn sm" href="/p/bills/${i.id}/pdf">${t('Download')}</a></li>`)}</ul>` : ''}`
   }));
 });
 
@@ -280,16 +283,17 @@ router.get('/privacy', (req, res) => {
   const p = who(req);
   const clinic = D.getClinic(p.clinic_id);
   const pending = db.get("SELECT 1 FROM tasks WHERE clinic_id = ? AND patient_id = ? AND kind = 'erasure_request' AND resolved_at IS NULL", clinic.id, p.id);
+  const t = req.t;
   res.send(patientPage(req, {
     clinic, title: 'Privacy', tab: 'privacy',
-    body: html`${whoSwitch(req, p, '/p/privacy')}<h1>${req.t('Your data')}</h1><p class="muted">${clinic.name} holds your details to care for you. Svastha One processes them for the clinic.</p>
-      <section class="panel stack"><div class="row between"><div><strong>${req.t('WhatsApp messages')}</strong><div class="small muted">Reminders and follow-ups about your care.</div></div>${p.opt_in ? chip('On', 'ok') : chip('Off')}</div>
-        <form method="post" action="/p/consent"><input type="hidden" name="who" value="${p.id}"><input type="hidden" name="on" value="${p.opt_in ? '0' : '1'}"><button class="btn ${p.opt_in ? 'quiet' : 'primary'}" type="submit">${p.opt_in ? 'Turn off WhatsApp messages' : 'Turn on WhatsApp messages'}</button></form></section>
-      <section class="panel stack"><strong>${req.t('Download my data')}</strong><p class="small muted">Everything the clinic holds about you in one file.</p><a class="btn" href="/p/export.json?who=${p.id}">Download</a></section>
-      <section class="panel stack"><strong>${req.t('Delete my data')}</strong><p class="small muted">Send a deletion request to ${clinic.name}. The clinic reviews it. Some records may have to be kept for a period required by law.</p>
-        ${pending ? chip('Request sent', 'warn') : html`<form method="post" action="/p/erasure" data-confirm="Ask ${clinic.name} to delete your data?"><input type="hidden" name="who" value="${p.id}"><button class="btn danger" type="submit">Request deletion</button></form>`}</section>
-      ${langToggle(req.lang, '/p/privacy') ? html`<section class="panel stack"><strong>${req.t('Language')}</strong>${langToggle(req.lang, '/p/privacy')}</section>` : ''}
-      <form method="post" action="/p/logout" data-clear-cache style="margin-top:24px"><button class="btn quiet" type="submit">Sign out</button></form>`
+    body: html`${whoSwitch(req, p, '/p/privacy')}<h1>${t('Your data')}</h1><p class="muted">${clinic.name} holds your details to care for you. Svastha One processes them for the clinic.</p>
+      <section class="panel stack"><div class="row between"><div><strong>${t('WhatsApp messages')}</strong><div class="small muted">Reminders and follow-ups about your care.</div></div>${p.opt_in ? chip(t('On'), 'ok') : chip(t('Off'))}</div>
+        <form method="post" action="/p/consent"><input type="hidden" name="who" value="${p.id}"><input type="hidden" name="on" value="${p.opt_in ? '0' : '1'}"><button class="btn ${p.opt_in ? 'quiet' : 'primary'}" type="submit">${p.opt_in ? t('Turn off WhatsApp messages') : t('Turn on WhatsApp messages')}</button></form></section>
+      <section class="panel stack"><strong>${t('Download my data')}</strong><p class="small muted">Everything the clinic holds about you in one file.</p><a class="btn" href="/p/export.json?who=${p.id}">${t('Download')}</a></section>
+      <section class="panel stack"><strong>${t('Delete my data')}</strong><p class="small muted">Send a deletion request to ${clinic.name}. The clinic reviews it. Some records may have to be kept for a period required by law.</p>
+        ${pending ? chip(t('Request sent'), 'warn') : html`<form method="post" action="/p/erasure" data-confirm="Ask ${clinic.name} to delete your data?"><input type="hidden" name="who" value="${p.id}"><button class="btn danger" type="submit">${t('Request deletion')}</button></form>`}</section>
+      ${langToggle(req.lang, '/p/privacy') ? html`<section class="panel stack"><strong>${t('Language')}</strong>${langToggle(req.lang, '/p/privacy')}</section>` : ''}
+      <form method="post" action="/p/logout" data-clear-cache style="margin-top:24px"><button class="btn quiet" type="submit">${t('Sign out')}</button></form>`
   }));
 });
 const whoBody = (req) => who({ family: req.family, query: { who: req.body.who } });

@@ -21,8 +21,8 @@ router.get('/login', (req, res) => {
   res.send(authPage({
     title: 'Sign in', lang: req.lang,
     body: html`<div class="panel stack"><h1>${req.t('Sign in')}</h1>
-      ${last && prefill === last.email ? html`<p class="muted">Welcome back, <strong>${last.name}</strong>. Enter your password to continue. <a href="/login?switch=1">Use another account</a></p>`
-        : html`<p class="muted">Sign in with your clinic staff email and password.</p>`}${err}
+      ${last && prefill === last.email ? html`<p class="muted">${req.t('Welcome back, ')}<strong>${last.name}</strong>. <a href="/login?switch=1">${req.t('Use another account')}</a></p>`
+        : html`<p class="muted">${req.t('Sign in to your account to open your workspace.')}</p>`}${err}
       <form method="post" action="/login" class="stack">
         <input type="hidden" name="next" value="${safeNext(req.query.next)}">
         <div class="field"><label for="email">${req.t('Email')}</label><input id="email" name="email" type="email" value="${prefill}" autocomplete="username" required ${prefill ? '' : 'autofocus'}></div>

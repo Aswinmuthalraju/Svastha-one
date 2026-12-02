@@ -41,24 +41,24 @@ router.get('/', (req, res) => {
   const rawLast = fresh ? null : readLastUser(req);
   const last = rawLast && (!c || rawLast.clinicId === c.id) ? rawLast : null;
   const greetTitle = fresh
-    ? 'Welcome to Svastha One'
+    ? t('Welcome to Svastha One')
     : last
       ? `${t(hello())}, ${last.name}`
       : `${t(hello())}, ${c ? c.name : 'Svastha One'}`;
 
-  let hoursText = 'By appointment';
+  let hoursText = t('By appointment');
   let hasLab = false;
   if (c) {
     const day = new Date(Date.now() + 330 * 60e3).getUTCDay();
     const h = D.clinicHours(c)[day];
-    hoursText = h ? `${h[0]} – ${h[1]}` : 'Closed today';
+    hoursText = h ? `${h[0]} – ${h[1]}` : t('Closed today');
     hasLab = !!db.get("SELECT 1 FROM memberships WHERE clinic_id = ? AND role = 'lab' AND active = 1 LIMIT 1", c.id);
   }
 
   const topbar = html`<header class="greet-topbar">
     <div class="greet-brand-wrap">
       <a class="brand" href="/">Svastha One</a>
-      ${c?.city ? html`<span class="greet-city">${c.city}</span>` : fresh ? html`<span class="greet-city">First-time setup</span>` : ''}
+      ${c?.city ? html`<span class="greet-city">${c.city}</span>` : fresh ? html`<span class="greet-city">${t('First-time setup')}</span>` : ''}
     </div>
     <div class="greet-top-actions">
       ${langToggle(req.lang, '/')}
@@ -67,12 +67,12 @@ router.get('/', (req, res) => {
 
   const leftHero = fresh
     ? html`<div class="greet-hero">
-        <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>Ready for setup</span>
-        <h1>Welcome to Svastha One</h1>
+        <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>${t('Ready for setup')}</span>
+        <h1>${t('Welcome to Svastha One')}</h1>
         <p class="lede">Set up your clinic workspace in five guided steps — branding, plan, owner, staff permissions, and hours.</p>
         <div class="greet-actions">
-          <a class="btn primary big" href="/onboarding" autofocus>Start Clinic Setup →</a>
-          <a class="btn quiet big" href="/login">Already set up? Sign in</a>
+          <a class="btn primary big" href="/onboarding" autofocus>${t('Start Clinic Setup')} →</a>
+          <a class="btn quiet big" href="/login">${t('Already set up? Sign in')}</a>
         </div>
       </div>`
     : html`<div class="greet-hero">
@@ -91,9 +91,9 @@ router.get('/', (req, res) => {
             : html`<p class="lede">${t('Sign in to your account to open your workspace.')}</p>`}
         <div class="greet-actions">
           ${last
-            ? html`<a class="btn primary big" href="/login?email=${encodeURIComponent(last.email)}" autofocus>Continue as ${last.name} →</a>
-                <a class="btn quiet big" href="/login?switch=1">Sign in as someone else</a>
-                <form method="post" action="/forget-user" class="inline-form"><button class="btn sm quiet" type="submit">Not you?</button></form>`
+            ? html`<a class="btn primary big" href="/login?email=${encodeURIComponent(last.email)}" autofocus>${t('Continue')} (${last.name}) →</a>
+                <a class="btn quiet big" href="/login?switch=1">${t('Sign in as someone else')}</a>
+                <form method="post" action="/forget-user" class="inline-form"><button class="btn sm quiet" type="submit">${t('Not you?')}</button></form>`
             : html`<a class="btn primary big" href="/login" autofocus>${t('Sign in to Clinic')} →</a>`}
         </div>
       </div>`;
@@ -119,30 +119,30 @@ router.get('/', (req, res) => {
             <span class="small muted">${todayLabel()}</span>
           </div>
           <dl class="greet-info-list">
-            <div><dt>Location</dt><dd>${c.city || 'Clinic workspace'}</dd></div>
-            <div><dt>Today's hours</dt><dd>${hoursText}</dd></div>
-            <div><dt>In-house lab</dt><dd>${hasLab ? 'Active' : 'Not configured'}</dd></div>
+            <div><dt>${t('Location')}</dt><dd>${c.city || t('Clinic workspace')}</dd></div>
+            <div><dt>${t("Today's hours")}</dt><dd>${hoursText}</dd></div>
+            <div><dt>${t('In-house lab')}</dt><dd>${hasLab ? t('Active') : t('Not configured')}</dd></div>
           </dl>
           <div class="greet-card-foot">
-            <span class="small muted">Clinic staff workspace</span>
+            <span class="small muted">${t('Clinic staff workspace')}</span>
             <a class="btn sm" href="/login">${t('Sign in')} →</a>
           </div>
         </aside>`
       : html`<aside class="greet-card" aria-label="Workspace access">
           <div class="greet-card-head">
-            <span class="label">Clinic Workspace</span>
+            <span class="label">${t('Clinic workspace')}</span>
             <span class="small muted">${todayLabel()}</span>
           </div>
-          <p class="muted">Sign in with your clinic email and password to open your clinic's workspace.</p>
+          <p class="muted">${t('Sign in to your account to open your workspace.')}</p>
           <div class="greet-card-foot">
-            <span class="small muted">Authorized clinic staff only</span>
+            <span class="small muted">${t('Authorized clinic staff only')}</span>
             <a class="btn sm" href="/login">${t('Sign in')} →</a>
           </div>
         </aside>`;
 
   const foot = html`<footer class="greet-foot">
     <span>Svastha One · Clinic Operations</span>
-    <span class="greet-foot-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/login">Staff sign in</a></span>
+    <span class="greet-foot-links"><a href="/privacy">${t('Privacy')}</a><a href="/terms">${t('Terms')}</a><a href="/login">${t('Staff sign in')}</a></span>
   </footer>`;
 
   res.send(greetingPage({

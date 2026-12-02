@@ -13,16 +13,17 @@ import { Router, by, upload, uploadedFile, headerText } from './util.js';
 
 export const router = Router();
 const age = (dob) => (dob ? `${Math.floor((Date.now() - Date.parse(dob)) / (365.25 * 86400e3))} yrs` : 'age not recorded');
-const urgency = (o) => (o.urgency === 'urgent' ? chip('Urgent', 'alert') : chip('Routine'));
+const urgency = (o, t = (x) => x) => (o.urgency === 'urgent' ? chip(t('Urgent'), 'alert') : chip(t('Routine')));
 const DELIVERY = { sent: ['Sent to patient', 'ok'], print: ['Ready to print / hand over', 'warn'], handed_over: ['Handed over', 'ok'] };
 const deliveryChip = (d) => (d ? chip(...DELIVERY[d]) : '');
 
 function board(req, orders, done) {
+  const t = req.t;
   return orders.length ? html`<div class="lab-grid">${orders.map((o) => html`<article class="panel lab-card ${o.urgency === 'urgent' && !done ? 'urgent' : ''}">
-    <div class="row between"><a class="name mono" href="/app/lab/${o.id}">${o.order_code}</a><span class="row" style="gap:6px">${urgency(o)}${statusChip(o.status)}</span></div>
+    <div class="row between"><a class="name mono" href="/app/lab/${o.id}">${o.order_code}</a><span class="row" style="gap:6px">${urgency(o, t)}${statusChip(o.status, t)}</span></div>
     <div class="lab-ident"><strong>${o.pname}</strong> <span class="mono small">${o.patient_id}</span> · ${age(o.dob)}</div>
     <div class="why">${o.test_type}${o.tooth_code ? ` · tooth ${o.tooth_code}` : ''}</div>
-    <div class="row between" style="margin-top:auto;padding-top:8px"><span class="small muted">by ${o.dname} · ${showDateTime(done ? o.completed_at : o.created_at)}</span><a class="btn sm ${done ? '' : 'primary'}" href="/app/lab/${o.id}">${done ? 'Open' : 'Work on it'}</a></div>
+    <div class="row between" style="margin-top:auto;padding-top:8px"><span class="small muted">by ${o.dname} · ${showDateTime(done ? o.completed_at : o.created_at)}</span><a class="btn sm ${done ? '' : 'primary'}" href="/app/lab/${o.id}">${done ? t('Open') : t('Work on it')}</a></div>
     ${o.delivery ? html`<div style="margin-top:6px">${deliveryChip(o.delivery)}</div>` : ''}</article>`)}</div>`
     : empty(done ? 'No completed orders yet' : 'No open orders', done ? '' : 'New orders from dentists appear here.');
 }

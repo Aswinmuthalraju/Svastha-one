@@ -3,6 +3,13 @@
 (function () {
   'use strict';
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var I18N = {};
+  try {
+    var i18nEl = document.getElementById('sv-i18n');
+    if (i18nEl && i18nEl.textContent) I18N = JSON.parse(i18nEl.textContent);
+  } catch (e) { I18N = {}; }
+  var tr = function (s) { return Object.prototype.hasOwnProperty.call(I18N, s) ? I18N[s] : s; };
+  window.svTr = tr;
 
   // Selects that submit their form when changed (clinic switcher)
   $$('[data-autosubmit]').forEach(function (el) { el.addEventListener('change', function () { el.form.submit(); }); });
@@ -37,15 +44,15 @@
     var time = box.querySelector('select');
     var dentist = box.getAttribute('data-dentist') || '';
     date.addEventListener('change', function () {
-      time.disabled = true; time.innerHTML = '<option value="">Loading times</option>';
+      time.disabled = true; time.innerHTML = '<option value="">' + tr('Loading times') + '</option>';
       fetch('/app/api/slots?date=' + encodeURIComponent(date.value) + '&dentist=' + encodeURIComponent(dentist), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (!d.slots.length) { time.innerHTML = '<option value="">No free times that day</option>'; return; }
+          if (!d.slots.length) { time.innerHTML = '<option value="">' + tr('No free times that day') + '</option>'; return; }
           time.innerHTML = d.slots.map(function (s) { return '<option value="' + s.time + '">' + s.time + '</option>'; }).join('');
           time.disabled = false;
         })
-        .catch(function () { time.innerHTML = '<option value="">Could not load times</option>'; });
+        .catch(function () { time.innerHTML = '<option value="">' + tr('Could not load times') + '</option>'; });
     });
   });
 
@@ -56,8 +63,8 @@
       e.preventDefault();
       var file = form.file.files[0];
       if (!file) return;
-      if (file.size > 10 * 1024 * 1024) { status.textContent = 'That file is over 10 MB.'; return; }
-      status.textContent = 'Uploading';
+      if (file.size > 10 * 1024 * 1024) { status.textContent = tr('That file is over 10 MB.'); return; }
+      status.textContent = tr('Uploading');
       fetch(form.getAttribute('data-upload'), {
         method: 'POST', credentials: 'same-origin',
         headers: {
@@ -66,7 +73,7 @@
           'X-Shared': form.elements.shared && !form.elements.shared.checked ? '0' : '1'
         },
         body: file
-      }).then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || 'Upload failed.'); }); })
+      }).then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || tr('Upload failed.')); }); })
         .then(function () { location.reload(); })
         .catch(function (err) { status.textContent = err.message; });
     });
@@ -110,10 +117,10 @@
   var dialog = document.querySelector('[data-qdialog]');
   if (dialog && dialog.showModal) {
     var STEP = {
-      arrived: { ask: ' has arrived and is waiting?', note: '', ok: 'Mark arrived' },
-      in_consult: { ask: ': start the consultation?', note: 'The next waiting patient may get a "you are next" WhatsApp message.', ok: 'Start consult' },
-      done: { ask: ': finish this visit?', note: 'This completes the visit and any treatment sitting. It cannot be undone here.', ok: 'Finish visit' },
-      no_show: { ask: ' did not come?', note: 'This is added to the patient\'s timeline. Only the admin can remove it.', ok: 'Record no-show' }
+      arrived: { ask: tr(' has arrived and is waiting?'), note: '', ok: tr('Mark arrived') },
+      in_consult: { ask: tr(': start the consultation?'), note: tr('The next waiting patient may get a "you are next" WhatsApp message.'), ok: tr('Start consult') },
+      done: { ask: tr(': finish this visit?'), note: tr('This completes the visit and any treatment sitting. It cannot be undone here.'), ok: tr('Finish visit') },
+      no_show: { ask: tr(' did not come?'), note: tr('This is added to the patient\'s timeline. Only the admin can remove it.'), ok: tr('Record no-show') }
     };
     var toast = document.querySelector('[data-qtoast]'); var toastTimer;
     var say = function (text) { toast.textContent = text; toast.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, 3500); };
@@ -216,7 +223,7 @@
       var out = document.querySelector(input.getAttribute('data-dataurl'));
       var f = input.files && input.files[0]; out.value = ''; input.setCustomValidity('');
       if (!f) return;
-      if (f.size > Number(input.getAttribute('data-max'))) { input.setCustomValidity('That image is too large.'); input.reportValidity(); return; }
+      if (f.size > Number(input.getAttribute('data-max'))) { input.setCustomValidity(tr('That image is too large.')); input.reportValidity(); return; }
       var r = new FileReader(); r.onload = function () { out.value = String(r.result); }; r.readAsDataURL(f);
     });
   });
@@ -225,8 +232,8 @@
   $$('form[data-wizard]').forEach(function (form) {
     var steps = $$('[data-step]', form); var marks = $$('.wizard-nav li', form); var at = 0;
     var bar = document.createElement('div'); bar.className = 'row between wizard-bar';
-    var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'btn quiet'; prev.textContent = 'Back';
-    var next = document.createElement('button'); next.type = 'button'; next.className = 'btn primary'; next.textContent = 'Next';
+    var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'btn quiet'; prev.textContent = tr('Back');
+    var next = document.createElement('button'); next.type = 'button'; next.className = 'btn primary'; next.textContent = tr('Next');
     bar.appendChild(prev); bar.appendChild(next); form.appendChild(bar);
     var show = function (i, focus) {
       at = i;
@@ -276,8 +283,10 @@
   if (location.pathname.indexOf('/p') === 0 && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { scope: '/p' }).catch(function () {});
   }
-  $$('form[data-clear-cache]').forEach(function (f) {
-    f.addEventListener('submit', function () { if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }); });
+  $$('form[data-clear-cache], form.lang-toggle').forEach(function (f) {
+    f.addEventListener('submit', function () {
+      if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { if (f.hasAttribute('data-clear-cache') || k.indexOf('sv-pages-') === 0) caches.delete(k); }); });
+    });
   });
 
   // Word-by-word blur reveal helper
@@ -326,7 +335,7 @@
     var titleEl = document.createElement('h2');
     titleEl.className = 'greet-overlay-title';
     var isFirst = !visited;
-    var message = opts.customMessage || (isFirst ? ('Welcome to ' + clinicName + ', ' + userName) : ('Welcome back, ' + userName));
+    var message = opts.customMessage || (isFirst ? (tr('Welcome to ') + clinicName + ', ' + userName) : (tr('Welcome back, ') + userName));
     var wordCount = renderWordReveal(titleEl, message);
     overlay.setAttribute('aria-label', message);
     card.appendChild(titleEl);
@@ -346,14 +355,14 @@
       var subEl = document.createElement('p');
       subEl.className = 'greet-overlay-sub';
       subEl.style.setProperty('--sub-delay', (wordCount * 100 + 80) + 'ms');
-      subEl.textContent = opts.subText || 'Let\u2019s set up your workspace';
+      subEl.textContent = opts.subText || tr('Let\u2019s set up your workspace');
       card.appendChild(subEl);
 
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn primary big greet-overlay-cta';
       btn.style.setProperty('--cta-delay', (wordCount * 100 + 180) + 'ms');
-      btn.textContent = 'Continue';
+      btn.textContent = tr('Continue');
       btn.addEventListener('click', dismiss);
       card.appendChild(btn);
       setTimeout(function () { if (!dismissed) btn.focus(); }, 100);
@@ -383,7 +392,7 @@
       showGreetingOverlay({
         clinicName: entryGreet.getAttribute('data-greet-clinic'),
         customMessage: entryGreet.getAttribute('data-greet-title'),
-        subText: isFreshInstall ? 'Let\u2019s configure your clinic workspace' : 'Clinic workspace ready',
+        subText: isFreshInstall ? tr('Let\u2019s configure your clinic workspace') : tr('Clinic workspace ready'),
         storageKey: 'hasVisited_entry'
       });
     }
