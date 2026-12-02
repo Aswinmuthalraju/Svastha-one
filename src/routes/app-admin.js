@@ -5,6 +5,7 @@ import * as D from '../domain.js';
 import { config } from '../config.js';
 import { guard } from '../middleware.js';
 import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, percent, stat, planAllows } from '../views/layout.js';
+import { splineChartCard } from '../views/bento.js';
 import { showDateTime, showDateYear, showLocalDate, addDays, nowIso } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
 import { id, slugify } from '../lib/ids.js';
@@ -53,6 +54,7 @@ router.get('/reports', guard('reports'), (req, res) => {
     title: t('Reports'),
     body: html`${pageHead(t('Reports'), clinical ? 'Clinical quality first, then the clinic numbers.' : 'Counted from real reminders and visits.', retention && !clinical ? html`<a class="btn" href="/app/reports.csv?period=${period}">Export CSV</a>` : '')}
       <nav class="tabs" aria-label="Period">${tab('30', 'Last 30 days')}${tab('90', 'Last 90 days')}${tab('all', 'All time')}</nav>
+      <div style="margin-bottom:22px">${splineChartCard(clinic.id, { title: 'Visit & Completion Trend', sub: 'Last 7 days · completed vs booked' })}</div>
       ${clinical ? [quality, noShows, money, activity] : [money, noShows, html`<div class="section">${quality}</div>`, activity]}`
   }));
 });

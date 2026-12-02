@@ -881,9 +881,10 @@ body.d-app-body {
 .d-pop-menu.right { left: auto; right: 0; }
 .d-pop-menu a, .d-pop-logout {
   display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-  padding: 8px 12px; border-radius: 10px; border: 0; background: transparent;
-  color: #111413; font: 600 13.5px var(--f-body); text-decoration: none; cursor: pointer;
+  padding: 7px 12px; border-radius: 10px; border: 0; background: transparent;
+  color: #111413; font: 600 13px var(--f-body); text-decoration: none; cursor: pointer;
 }
+.d-pop-menu a svg, .d-pop-logout svg { width: 15px; height: 15px; flex: none; }
 .d-pop-menu a:hover, .d-pop-logout:hover { background: rgba(17, 20, 19, 0.06); }
 .d-pop-menu a[aria-current="page"] { background: #111413; color: #FFFFFF; }
 .d-pop-head { padding: 8px 12px; border-bottom: 1px solid rgba(17, 20, 19, 0.08); margin-bottom: 4px; display: grid; gap: 4px; }
@@ -1138,6 +1139,92 @@ body.d-app-body .qdialog::backdrop { background: rgba(17, 20, 19, 0.25); -webkit
   .d-main { padding: 16px 14px 48px; }
   .d-clinic-pill, .d-header-right .lang-toggle { display: none; }
 }
+
+/* Unified DentRa Inner Section Primitives (Tables, Chips, Callouts, Lists, Kanban, Inputs) */
+body.d-app-body .section > header {
+  border-bottom: 1px solid rgba(17, 20, 19, 0.08);
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+body.d-app-body .section > header h2 { font-size: 18px; font-weight: 600; }
+body.d-app-body th {
+  background: rgba(244, 245, 244, 0.85);
+  border-bottom: 1px solid rgba(17, 20, 19, 0.08);
+  padding: 12px 16px;
+}
+body.d-app-body td {
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(17, 20, 19, 0.05);
+}
+body.d-app-body tbody tr:hover { background: rgba(231, 247, 238, 0.45); }
+body.d-app-body .chip {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 0;
+  background: rgba(17, 20, 19, 0.06);
+  color: #3A4240;
+}
+body.d-app-body .chip.ok { background: #E3F9EE; color: #0E7A50; }
+body.d-app-body .chip.warn { background: #FEF3C7; color: #92400E; }
+body.d-app-body .chip.alert { background: #FCEAE8; color: #C53929; }
+body.d-app-body .chip.accent { background: #E8EEFD; color: #1C46C8; }
+
+body.d-app-body .callout {
+  border-radius: 18px;
+  border: 1px solid rgba(17, 20, 19, 0.07);
+  border-left: 1px solid rgba(17, 20, 19, 0.07);
+  padding: 14px 18px;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+body.d-app-body .callout.ok { background: rgba(227, 249, 238, 0.82); border-color: rgba(16, 185, 129, 0.25); }
+body.d-app-body .callout.info { background: rgba(230, 244, 248, 0.82); border-color: rgba(56, 189, 248, 0.25); }
+
+body.d-app-body .list { display: grid; gap: 10px; }
+body.d-app-body .list > li,
+body.d-app-body .call-card {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 16px rgba(17, 20, 19, 0.03);
+  padding: 14px 18px;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+body.d-app-body .list > li:hover,
+body.d-app-body .call-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(17, 20, 19, 0.06);
+}
+body.d-app-body .call-card.urgent { border-left: 4px solid #EF4444; }
+
+body.d-app-body .qcol {
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.56);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  padding: 14px;
+}
+body.d-app-body .qcard {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(17, 20, 19, 0.07);
+  box-shadow: 0 4px 12px rgba(17, 20, 19, 0.03);
+}
+body.d-app-body input,
+body.d-app-body select,
+body.d-app-body textarea {
+  border-radius: 12px;
+  border-color: rgba(17, 20, 19, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+}
+body.d-app-body .checklist li { border-bottom-color: rgba(17, 20, 19, 0.06); }
+body.d-app-body .addendum { border-radius: 12px; background: rgba(244, 245, 244, 0.75); padding: 10px 14px; }
 @media (prefers-reduced-motion: reduce) {
   .b-kpi, .b-bar > i, .d-qcard, .d-rail { animation: none; transition: none; }
 }

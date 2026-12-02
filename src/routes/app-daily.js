@@ -5,6 +5,7 @@ import * as D from '../domain.js';
 import { guard } from '../middleware.js';
 import { staffPage, pageHead, empty, statusChip, chip, icon, TASK_LABEL, TASK_KIND, planAllows } from '../views/layout.js';
 import { slotPicker, patientSelect, hiddenAdvance, confirmForm, noShowForm, deleteControl } from '../views/components.js';
+import { calendarCard } from '../views/bento.js';
 import { localDate, localToIso, addDaysDate, showTime, showDateTime, showLocalDate, nowIso } from '../lib/dates.js';
 import { noShowBadge } from './app-today.js';
 import { by, back, dayRange } from './util.js';
@@ -134,18 +135,23 @@ router.get('/appointments', guard('appointments'), (req, res) => {
     title: 'Appointments',
     body: html`${pageHead('Appointments', showLocalDate(date),
       html`<a class="btn" href="/app/appointments?date=${addDaysDate(date, -1)}">Previous</a><a class="btn" href="/app/appointments">Today</a><a class="btn" href="/app/appointments?date=${addDaysDate(date, 1)}">Next</a>`)}
-      ${appts.length ? html`<div class="tablewrap"><table><thead><tr><th>Time</th><th>Patient</th><th>Reason</th><th>Dentist</th><th>Status</th><th></th></tr></thead><tbody>
-        ${appts.map((a) => html`<tr><td class="mono num">${showTime(a.starts_at)}</td><td><a class="name" href="/app/patients/${a.patient_id}">${a.pname}</a><div class="small muted mono">${a.phone}</div></td><td>${a.reason || ''}</td><td>${a.dname || ''}</td><td>${statusChip(a.status)}${a.no_show_reason ? html`<div class="small muted">${a.no_show_reason}</div>` : ''}</td>
-          <td class="actions">${a.status === 'booked' ? html`${confirmForm(`/app/appointments/${a.id}/cancel`, 'Cancel', 'Cancel this appointment?', 'quiet sm')} ${a.starts_at < nowIso() ? noShowForm(a.id, D.NO_SHOW_REASONS) : ''}` : ''} ${deleteControl(req, 'appointment', a.id, 'this appointment')}</td></tr>`)}</tbody></table></div>`
-        : empty('No appointments on this day', 'Use the form below to book one.')}
-      <section class="section" id="book"><header><h2>Book an appointment</h2></header>
-        <form method="post" action="/app/appointments" class="panel stack">
-          <div class="form-grid"><div class="field"><label for="patientId">Patient</label>${patientSelect(patients, 'patientId', req.query.patient || '')}<div class="hint">New patient? <a href="/app/patients">Add them first</a>.</div></div>
-            <div class="field"><label for="reason">Reason <span class="opt">optional</span></label><input id="reason" name="reason" placeholder="Check-up"></div></div>
-          ${docs.length > 1 ? html`<div class="field"><label for="dentist">Dentist</label><select id="dentist" name="dentistId"><option value="">Any available</option>${docs.map((d) => html`<option value="${d.id}">${d.name}</option>`)}</select></div>` : ''}
-          ${slotPicker({ dentist: '' })}
-          <div><button class="btn primary" type="submit">Book and send confirmation</button></div>
-        </form></section>`
+      <div class="role-split">
+        <div class="stack">
+          ${appts.length ? html`<div class="tablewrap"><table><thead><tr><th>Time</th><th>Patient</th><th>Reason</th><th>Dentist</th><th>Status</th><th></th></tr></thead><tbody>
+            ${appts.map((a) => html`<tr><td class="mono num">${showTime(a.starts_at)}</td><td><a class="name" href="/app/patients/${a.patient_id}">${a.pname}</a><div class="small muted mono">${a.phone}</div></td><td>${a.reason || ''}</td><td>${a.dname || ''}</td><td>${statusChip(a.status)}${a.no_show_reason ? html`<div class="small muted">${a.no_show_reason}</div>` : ''}</td>
+              <td class="actions">${a.status === 'booked' ? html`${confirmForm(`/app/appointments/${a.id}/cancel`, 'Cancel', 'Cancel this appointment?', 'quiet sm')} ${a.starts_at < nowIso() ? noShowForm(a.id, D.NO_SHOW_REASONS) : ''}` : ''} ${deleteControl(req, 'appointment', a.id, 'this appointment')}</td></tr>`)}</tbody></table></div>`
+            : empty('No appointments on this day', 'Use the form below to book one.')}
+          <section class="section" id="book"><header><h2>Book an appointment</h2></header>
+            <form method="post" action="/app/appointments" class="panel stack">
+              <div class="form-grid"><div class="field"><label for="patientId">Patient</label>${patientSelect(patients, 'patientId', req.query.patient || '')}<div class="hint">New patient? <a href="/app/patients">Add them first</a>.</div></div>
+                <div class="field"><label for="reason">Reason <span class="opt">optional</span></label><input id="reason" name="reason" placeholder="Check-up"></div></div>
+              ${docs.length > 1 ? html`<div class="field"><label for="dentist">Dentist</label><select id="dentist" name="dentistId"><option value="">Any available</option>${docs.map((d) => html`<option value="${d.id}">${d.name}</option>`)}</select></div>` : ''}
+              ${slotPicker({ dentist: '' })}
+              <div><button class="btn primary" type="submit">Book and send confirmation</button></div>
+            </form></section>
+        </div>
+        <aside class="stack">${calendarCard(clinic.id)}</aside>
+      </div>`
   }));
 });
 router.post('/appointments', guard('appointments'), async (req, res) => {

@@ -1,7 +1,7 @@
 import { html, raw, esc } from '../lib/html.js';
 import * as db from '../db.js';
 import { ROLE_LABEL, planAllows, homeFor } from '../lib/roles.js';
-import { translator, tamilAvailable, UI_LANGS } from '../lib/i18n.js';
+import { translator, tamilAvailable, UI_LANGS, translateHtml } from '../lib/i18n.js';
 import { localDate, localToIso, addDaysDate, showTime } from '../lib/dates.js';
 import { config } from '../config.js';
 
@@ -48,7 +48,8 @@ const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><lin
 const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#F4F5F4">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
 
 export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
-  return '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=5" defer></script>') : ''}</body></html>`;
+  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw('<script src="/js/app.js?v=5" defer></script>') : ''}</body></html>`;
+  return translateHtml(rendered, lang);
 }
 
 export { planAllows };
