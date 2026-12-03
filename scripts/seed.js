@@ -19,6 +19,7 @@ const Lab = await import('../src/services/lab.js');
 const Consent = await import('../src/services/consent.js');
 const Billing = await import('../src/services/billing.js');
 const Teeth = await import('../src/services/teeth.js');
+const Rx = await import('../src/services/prescriptions.js');
 const { approveErasure } = await import('../src/services/deletion.js');
 const { id } = await import('../src/lib/ids.js');
 const { audit } = await import('../src/lib/audit.js');
@@ -140,13 +141,52 @@ async function populate(c, team, { count = 18, noShowRate = 0.08, seed = 0, quot
   const att = await renderPdf({ clinic: c, title: 'Sample outside report', blocks: [{ kv: [['Patient', p5.name]] }, { p: 'Fictional report used as demo data.' }] });
   const attId = id('doc_'); db.run('INSERT INTO documents (id, clinic_id, patient_id, kind, title, mime, path, size, shared, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,1,?,?)', attId, c.id, p5.id, 'report', 'Blood report (sample)', 'application/pdf', saveFile(c.id, att, attId), att.length, dentist.id, addDays(now, -9));
 
-  /* odontogram */
-  for (const [tooth, condition] of [['16', 'filled'], ['26', 'filled'], ['36', 'crown'], ['48', 'missing'], ['14', 'rct_needed']])
-    for (const p of [p1, p5]) Teeth.record(c, p.id, { tooth, condition }, dentist.id);
+  /* odontogram with clinical notes & patient-friendly explanations */
+  const toothData = [
+    ['16', 'filled', 'Composite restoration mesial-occlusal', 'Tooth-coloured filling placed'],
+    ['26', 'filled', 'Occlusal composite intact', 'Existing filling in good shape'],
+    ['36', 'crown', 'PFM crown seated', 'Protective crown over treated tooth'],
+    ['48', 'missing', 'Extracted 2024', 'Wisdom tooth removed earlier'],
+    ['14', 'rct_needed', 'Deep caries approximating pulp', 'Deep cavity — root canal sitting 2 scheduled']
+  ];
+  for (const [tooth, condition, notes, patientNote] of toothData) {
+    for (const p of [p1, p5]) Teeth.record(c, p.id, { tooth, condition, notes, patientNote }, dentist.id);
+  }
+  Teeth.record(c, p7.id, { tooth: '26', condition: 'crown', notes: 'Crown prep completed, lab shade sent', patientNote: 'Temporary crown placed; final crown in lab' }, dentist.id);
 
-  /* consent forms in every state */
+  /* structured prescriptions (viewable + PDF in patient app) */
+  const rxActor = { actor: { actorType: 'staff', actorId: dentist.id } };
+  Rx.createPrescription(c, p5, {
+    diagnosis: 'Symptomatic irreversible pulpitis — tooth 14',
+    advice: 'Soft diet for 48 hours. Avoid chewing on the upper right side until crown placement.',
+    items: [
+      { medicine: 'Amoxicillin', dose: '500 mg', frequency: '1-0-1 (after food)', duration: '5 days', instructions: 'Complete the full course' },
+      { medicine: 'Metronidazole', dose: '400 mg', frequency: '1-0-1 (after food)', duration: '5 days', instructions: '' },
+      { medicine: 'Ibuprofen', dose: '400 mg', frequency: 'SOS for pain', duration: '3 days', instructions: 'Take after meals' }
+    ],
+    shared: true
+  }, dentist.id, rxActor);
+  Rx.createPrescription(c, p5, {
+    diagnosis: 'Post-cleaning gingival maintenance',
+    advice: 'Rinse twice daily after brushing for 2 weeks.',
+    items: [
+      { medicine: 'Chlorhexidine 0.2% Mouthwash', dose: '10 ml', frequency: '1-0-1', duration: '14 days', instructions: 'Do not dilute; wait 30 mins before eating' }
+    ],
+    shared: true
+  }, dentist.id, rxActor);
+  Rx.createPrescription(c, p1, {
+    diagnosis: 'Dental caries — tooth 36',
+    advice: 'Warm saline rinses 3 times daily.',
+    items: [
+      { medicine: 'Paracetamol', dose: '650 mg', frequency: 'SOS for pain', duration: '3 days', instructions: 'Max 3 tablets per day' }
+    ],
+    shared: true
+  }, dentist.id, rxActor);
+
+  /* consent forms in every state (including pending on p5 for patient portal) */
   const form = (p, key) => Consent.createForm(c, p, dentist.id, { template: key, lang: p.lang === 'ta' ? 'ta' : 'en' }, { actor: { actorType: 'staff', actorId: dentist.id } });
   form(p1, 'rct');
+  form(p5, 'crown');
   const signed = form(p5, 'rct');
   await Consent.signDigitally(c, signed.id, { signature: `data:image/png;base64,${scribble(seed).toString('base64')}`, signerName: p5.name, signerRelation: Consent.isMinor(p5.dob) ? 'Parent' : '', understood: '1' }, 'digital_tablet', { actor: { actorType: 'staff', actorId: dentist.id } });
   const paper = form(p7, 'crown');
@@ -170,20 +210,48 @@ async function populate(c, team, { count = 18, noShowRate = 0.08, seed = 0, quot
     const inv = Billing.createInvoice(c, p, { items: [{ description: ['Consultation', 'Scaling', 'Filling', 'Root canal sitting', 'Crown'][i % 5], qty: 1, unitPrice: money([900, 2200, 3200, 5500, 9000][i % 5]) }], discount: 0 }, team.desk.id);
     if (i % 4 !== 3) Billing.addPayment(c, inv.id, { amount: i % 4 === 2 ? Math.round(inv.total / 2) : inv.total, method: ['upi', 'cash', 'card'][i % 3] }, team.desk.id);
   });
+  const p5Inv2 = Billing.createInvoice(c, p5, { items: [{ description: 'Root canal sitting 1 & X-ray', qty: 1, unitPrice: money(4500) }], discount: 0 }, team.desk.id);
+  Billing.addPayment(c, p5Inv2.id, { amount: Math.round(p5Inv2.total / 2), method: 'upi' }, team.desk.id);
   for (const [category, amount, back] of [['Rent', 18000, 0], ['Dental materials', 6400, 0], ['Salaries', 22000, 1], ['Utilities', 3100, 1], ['Rent', 18000, 1]]) {
     const date = back ? addMonthsDate(today, -back) : today;
     Billing.addExpense(c, { date, category, amount: money(amount * 0.4), description: 'Sample entry' }, team.owner.id);
   }
 
-  /* equipment condition & service schedule */
-  const eqItems = [
-    ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -45), addDaysDate(today, 45), 'Ramesh Dental Tech', '+919840022110', 'Routine hydraulic check ok'],
-    ['Dental Chair 2', 'chair', 'Operatory 2', 'needs_service', addDaysDate(today, -80), addDaysDate(today, 5), 'Ramesh Dental Tech', '+919840022110', 'Foot pedal sticking; technician booked for Friday'],
-    ['Autoclave Class B', 'sterilization', 'Sterilization Room', 'working', addDaysDate(today, -88), addDaysDate(today, 2), 'SterilCare India', '+919840033220', 'Monthly spore test due this week'],
-    ['RVG X-Ray Sensor', 'imaging', 'Operatory 1', 'working', addDaysDate(today, -30), addDaysDate(today, 60), 'Surya Imaging', '+919840044330', null],
-    ['Air Compressor', 'compressor', 'Utility Bay', 'working', addDaysDate(today, -20), addDaysDate(today, 70), 'Kaveri Air Systems', '+919840055440', null]
-  ];
-  for (const [name, category, location, status, lastOn, nextDue, vName, vPhone, note] of eqItems) {
+  /* equipment condition & service schedule (tailored per clinic/branch) */
+  const eqBySeed = {
+    0: [
+      ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -35), addDaysDate(today, 55), 'Kaveri MedTech', '+919840211000', 'Hydraulics serviced'],
+      ['Autoclave Class B', 'sterilization', 'Sterilization Room', 'working', addDaysDate(today, -60), addDaysDate(today, 30), 'SterilCare India', '+919840033220', null],
+      ['Air Compressor', 'compressor', 'Utility Bay', 'needs_service', addDaysDate(today, -95), addDaysDate(today, -5), 'Kaveri Air Systems', '+919840055440', 'Pressure switch check overdue']
+    ],
+    1: [
+      ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -45), addDaysDate(today, 45), 'Ramesh Dental Tech', '+919840022110', 'Routine hydraulic check ok'],
+      ['Dental Chair 2', 'chair', 'Operatory 2', 'needs_service', addDaysDate(today, -80), addDaysDate(today, 5), 'Ramesh Dental Tech', '+919840022110', 'Foot pedal sticking; technician booked for Friday'],
+      ['Autoclave Class B', 'sterilization', 'Sterilization Room', 'working', addDaysDate(today, -88), addDaysDate(today, 2), 'SterilCare India', '+919840033220', 'Monthly spore test due this week'],
+      ['RVG X-Ray Sensor', 'imaging', 'Operatory 1', 'working', addDaysDate(today, -30), addDaysDate(today, 60), 'Surya Imaging', '+919840044330', null],
+      ['Air Compressor', 'compressor', 'Utility Bay', 'working', addDaysDate(today, -20), addDaysDate(today, 70), 'Kaveri Air Systems', '+919840055440', null]
+    ],
+    2: [
+      ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -25), addDaysDate(today, 65), 'Ramesh Dental Tech', '+919840022110', null],
+      ['RVG X-Ray Sensor', 'imaging', 'Operatory 1', 'needs_service', addDaysDate(today, -70), addDaysDate(today, 4), 'Surya Imaging', '+919840044330', 'USB cable intermittent']
+    ],
+    3: [
+      ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -15), addDaysDate(today, 75), 'Metro MedEquip', '+919840311220', null],
+      ['Dental Chair 2', 'chair', 'Operatory 2', 'working', addDaysDate(today, -40), addDaysDate(today, 50), 'Metro MedEquip', '+919840311220', null],
+      ['OPG Panoramic Unit', 'imaging', 'X-Ray Bay', 'working', addDaysDate(today, -50), addDaysDate(today, 40), 'Surya Imaging', '+919840044330', 'AERB calibration valid'],
+      ['Autoclave Class B', 'sterilization', 'Sterilization Room', 'working', addDaysDate(today, -30), addDaysDate(today, 60), 'SterilCare India', '+919840033220', null]
+    ],
+    4: [
+      ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -20), addDaysDate(today, 70), 'Metro MedEquip', '+919840311220', null],
+      ['Ultrasonic Scaler', 'handpiece', 'Operatory 2', 'needs_service', addDaysDate(today, -85), addDaysDate(today, 3), 'Metro MedEquip', '+919840311220', 'Handpiece tip worn; replacement ordered']
+    ],
+    5: [
+      ['Dental Chair 1', 'chair', 'Operatory 1', 'out_of_order', addDaysDate(today, -92), addDaysDate(today, -2), 'Metro MedEquip', '+919840311220', 'Hydraulic leak — do not book Chair 1'],
+      ['Autoclave Class B', 'sterilization', 'Sterilization Room', 'working', addDaysDate(today, -18), addDaysDate(today, 72), 'SterilCare India', '+919840033220', null],
+      ['Air Compressor', 'compressor', 'Utility Bay', 'working', addDaysDate(today, -22), addDaysDate(today, 68), 'Kaveri Air Systems', '+919840055440', null]
+    ]
+  };
+  for (const [name, category, location, status, lastOn, nextDue, vName, vPhone, note] of (eqBySeed[seed] || eqBySeed[1])) {
     db.run(
       `INSERT INTO equipment (id, clinic_id, name, category, location, status, last_serviced_on, next_service_due, vendor_name, vendor_phone, note, updated_by, updated_at, created_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -232,8 +300,9 @@ async function populate(c, team, { count = 18, noShowRate = 0.08, seed = 0, quot
     db.run('INSERT INTO articles (id, clinic_id, template_key, slug, title, body, status, approved_by, approved_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id('ar_'), c.id, t.key, t.key, t.title, t.body, approved ? 'approved' : 'draft', approved ? dentist.id : null, approved ? now : null, now);
   }
 
-  /* a household sharing one phone, and a deletion request */
+  /* households sharing one phone (p0 + p5 so patient demo 9000100022 has a family switcher) */
   D.createPatient(c, { name: `${p0.name.split(' ')[0]} Junior`, phone: p0.phone, dob: '2017-04-02', optIn: true }, { source: 'seed' });
+  D.createPatient(c, { name: `Ananya ${p5.name.split(' ')[1] || 'Kumar'}`, phone: p5.phone, dob: '2018-08-14', optIn: true }, { source: 'seed' });
   const del = D.openTask(c.id, p8.id, 'erasure_request', 'patient', p8.id, 'Patient asked for their data to be deleted. The owner approves, then the admin erases.');
   if (seed === 1) approveErasure(c, del, team.owner.id, { actor: { actorType: 'staff', actorId: team.owner.id } });
 
