@@ -494,3 +494,22 @@ CREATE TABLE IF NOT EXISTS sent_summaries (
   key TEXT PRIMARY KEY,
   created_at TEXT NOT NULL
 );
+
+/* clinic equipment condition, servicing and vendor contacts */
+CREATE TABLE IF NOT EXISTS equipment (
+  id TEXT PRIMARY KEY,
+  clinic_id TEXT NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('chair','sterilization','imaging','handpiece','compressor','other')),
+  location TEXT,
+  status TEXT NOT NULL DEFAULT 'working' CHECK (status IN ('working','needs_service','out_of_order')),
+  last_serviced_on TEXT,
+  next_service_due TEXT,
+  vendor_name TEXT,
+  vendor_phone TEXT,
+  note TEXT,
+  updated_by TEXT REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_equipment_clinic ON equipment(clinic_id, status, next_service_due);
