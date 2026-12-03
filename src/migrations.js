@@ -3,7 +3,7 @@
  * to it. PRAGMA user_version records where a database is. 0 with a clinics table means the first
  * release (plans starter/growth/multi, three roles).
  */
-export const VERSION = 3;
+export const VERSION = 4;
 
 const columns = (db, table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
 const tableExists = (db, name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
