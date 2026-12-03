@@ -6,7 +6,7 @@ import { guard } from '../middleware.js';
 import { staffPage, pageHead, empty, statusChip, chip, icon, rupees, stat, TASK_LABEL, TASK_KIND, planAllows } from '../views/layout.js';
 import { hiddenAdvance, noShowForm } from '../views/components.js';
 import { kpiStrip, calendarCard, splineChartCard, stackedInsightsCard } from '../views/bento.js';
-import { localDate, showTime, showDateTime, addDays, nowIso } from '../lib/dates.js';
+import { localDate, showTime, showDateTime, addDays, addDaysDate, nowIso } from '../lib/dates.js';
 import { finance } from '../services/billing.js';
 import { setupChecklist } from '../services/setup.js';
 import { Router, dayRange } from './util.js';
@@ -84,11 +84,14 @@ function ownerView(req, ctx, setupBox = '') {
     { label: t('No-shows today'), value: noShows, delta: `${nsPct}% month rate`, deltaKind: noShows || nsPct > 15 ? 'bad' : '', barLabel: 'No-show rate', barPct: nsPct || 4, barColor: 'coral', href: '/app/reports' },
     { label: 'Received this month', value: rupees(money.income), delta: `${rupees(money.outstanding)} open`, barLabel: 'Collection health', barPct: money.income + money.outstanding ? Math.round((money.income / (money.income + money.outstanding)) * 100) : 100, barColor: 'sky', href: '/app/finance' }
   ];
+  const eqSoon = addDaysDate(localDate(), 7);
+  const eqWarn = db.get("SELECT COUNT(*) AS n FROM equipment WHERE clinic_id = ? AND (status != 'working' OR (next_service_due IS NOT NULL AND next_service_due <= ?))", clinic.id, eqSoon).n;
+  const eqCallout = eqWarn ? html`<div class="callout warn"><strong>${eqWarn} equipment item${eqWarn > 1 ? 's' : ''}</strong> need service or attention. <a href="/app/equipment?filter=attention">Open Equipment</a>.</div>` : '';
   return html`${kpiStrip(kpis)}
     <div class="role-split">
       <div class="stack">${schedule(req, appts)}</div>
       <aside class="stack">
-        <section class="panel stack"><header class="row between"><span class="label">${t('Needs attention')}</span>${retention ? html`<a class="small" href="/app/calls">${t('Call today')} (${tasks.length})</a>` : ''}</header>${healthCard}${setupBox}</section>
+        <section class="panel stack"><header class="row between"><span class="label">${t('Needs attention')}</span>${retention ? html`<a class="small" href="/app/calls">${t('Call today')} (${tasks.length})</a>` : ''}</header>${eqCallout}${healthCard}${setupBox}</section>
       </aside>
     </div>
     <details class="panel more-insights"><summary>${t('Calendar and clinic performance')}</summary>
@@ -153,7 +156,10 @@ function deskView(req, ctx) {
     retention && tasks.length ? { value: tasks.length, label: t('to call'), hot: true } : null,
     noConsent ? { value: noConsent, label: t('without WhatsApp consent') } : null
   ]);
+  const eqSoon = addDaysDate(localDate(), 7);
+  const eqWarn = db.get("SELECT COUNT(*) AS n FROM equipment WHERE clinic_id = ? AND (status != 'working' OR (next_service_due IS NOT NULL AND next_service_due <= ?))", clinic.id, eqSoon).n;
   return html`${summary}
+    ${eqWarn ? html`<div class="callout warn" style="margin-bottom:16px"><strong>${eqWarn} equipment item${eqWarn > 1 ? 's' : ''}</strong> need service or attention. <a href="/app/equipment?filter=attention">Open Equipment</a>.</div>` : ''}
     <div class="role-split">
       <div class="stack">${schedule(req, appts)}</div>
       <aside class="stack">
