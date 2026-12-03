@@ -273,7 +273,24 @@ export const TA = {
   'Visits & notes': 'வருகைகள் & குறிப்புகள்',
   'Dental chart': 'பல் வரைபடம்',
   'Consent & forms': 'ஒப்புதல் & படிவங்கள்',
-  'Today\'s queue': 'இன்றைய வரிசை'
+  'Today\'s queue': 'இன்றைய வரிசை',
+  'Dental Practice OS': 'பல் மருத்துவமனை இயங்குதளம்',
+  'Dental Practice Operations': 'பல் மருத்துவமனை செயல்பாடுகள்',
+  '3D FDI charting': '3D FDI பல் வரைபடம்',
+  'Role-scoped access': 'பணி-சார்ந்த அணுகல்',
+  'Audit-logged records': 'தணிக்கை பதிவுகள்',
+  'Calm operations for modern dental clinics.': 'நவீன பல் மருத்துவமனைகளுக்கான அமைதியான செயல்பாடு.',
+  'Appointments, 3D tooth charting, prescriptions, lab orders, and consent — unified in one privacy-first workspace.': 'சந்திப்புகள், 3D பல் வரைபடம், மருந்துச் சீட்டுகள், ஆய்வக ஆணைகள் மற்றும் ஒப்புதல் — அனைத்தும் ஒரே பாதுகாப்பான பணித்தளத்தில்.',
+  'Calm, role-aware clinical operations for modern dental practices — set up your clinic in five guided steps.': 'நவீன பல் மருத்துவமனைகளுக்கான அமைதியான பணித்தளம் — ஐந்து எளிய படிகளில் அமைக்கவும்.',
+  'Schedule & Queue': 'அட்டவணை & வரிசை',
+  '3D Chart & Rx': '3D வரைபடம் & Rx',
+  'Lab & Consent': 'ஆய்வகம் & ஒப்புதல்',
+  'Front Desk & Recall': 'வரவேற்பு & மறு அழைப்பு',
+  'Live patient queue, sitting reminders, and follow-up calls': 'நேரடி நோயாளி வரிசை, சிகிச்சை நினைவூட்டல்கள் மற்றும் பின்தொடர்தல் அழைப்புகள்',
+  'Chairside 3D & Rx': 'சிகிச்சை 3D & மருந்துச் சீட்டு',
+  'Interactive 3D FDI tooth chart and structured PDF prescriptions': '3D FDI பல் வரைபடம் மற்றும் PDF மருந்துச் சீட்டுகள்',
+  'Lab & Digital Consent': 'ஆய்வகம் & டிஜிட்டல் ஒப்புதல்',
+  'In-house lab order tracking, e-consent, and encrypted records': 'ஆய்வக ஆணை கண்காணிப்பு, மின்-ஒப்புதல் மற்றும் பாதுகாப்பான பதிவுகள்'
 };
 
 const CLIENT_KEYS = [

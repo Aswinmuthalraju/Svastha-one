@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { config } from '../config.js';
-import { authPage, greetingPage, clinicLogo, langToggle, ACCENTS } from '../views/layout.js';
+import { authPage, greetingPage, clinicLogo, langToggle, icon, ACCENTS } from '../views/layout.js';
 import { createSession, cookieOpts, rateLimit, safeEqual, STAFF_COOKIE } from '../lib/auth.js';
 import { createUser, createClinic, addMembership, DEFAULT_HOURS } from '../bootstrap.js';
 import { ROLE_HELP, homeFor } from '../lib/roles.js';
@@ -33,6 +33,8 @@ const todayLabel = () => new Date(Date.now() + 330 * 60e3).toLocaleDateString('e
 const monogram = (name) => String(name || 'Svastha').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 const readLastUser = (req) => { try { return req.cookies.sv_last_user ? JSON.parse(req.cookies.sv_last_user) : null; } catch { return null; } };
 
+const brandMark = raw('<span class="greet-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor"/><path d="M10.25 6.5h3.5v3.75H17.5v3.5h-3.75v3.75h-3.5v-3.75H6.5v-3.5h3.75V6.5z" fill="#fff"/></svg></span>');
+
 router.get('/', (req, res) => {
   if (req.staff) return res.redirect(homeFor(req.staff.role));
   const t = req.t;
@@ -57,38 +59,54 @@ router.get('/', (req, res) => {
 
   const topbar = html`<header class="greet-topbar">
     <div class="greet-brand-wrap">
-      <a class="brand" href="/">Svastha One</a>
-      ${c?.city ? html`<span class="greet-city">${c.city}</span>` : fresh ? html`<span class="greet-city">${t('First-time setup')}</span>` : ''}
+      <a class="brand" href="/">${brandMark}<span>Svastha One</span></a>
+      ${c?.city ? html`<span class="greet-city">${c.city}</span>` : fresh ? html`<span class="greet-city">${t('First-time setup')}</span>` : html`<span class="greet-city">${t('Dental Practice OS')}</span>`}
     </div>
     <div class="greet-top-actions">
       ${langToggle(req.lang, '/')}
+      <a class="btn sm quiet" href="/login">${t('Sign in')}</a>
     </div>
   </header>`;
+
+  const trustStrip = html`<ul class="greet-trust" aria-label="Workspace highlights">
+    <li>${icon('tooth')}<span>${t('3D FDI charting')}</span></li>
+    <li>${icon('shield')}<span>${t('Role-scoped access')}</span></li>
+    <li>${icon('check')}<span>${t('Audit-logged records')}</span></li>
+  </ul>`;
 
   const leftHero = fresh
     ? html`<div class="greet-hero">
         <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>${t('Ready for setup')}</span>
-        <h1>${t('Welcome to Svastha One')}</h1>
-        <p class="lede">Set up your clinic workspace in five guided steps — branding, plan, owner, staff permissions, and hours.</p>
+        <div class="greet-identity">
+          <div class="greet-monogram" aria-hidden="true">S1</div>
+          <div>
+            <p class="greet-hello">${t('Dental Practice OS')}</p>
+            <h1>${t('Welcome to Svastha One')}</h1>
+          </div>
+        </div>
+        <p class="lede">${t('Calm, role-aware clinical operations for modern dental practices — set up your clinic in five guided steps.')}</p>
         <div class="greet-actions">
           <a class="btn primary big" href="/onboarding" autofocus>${t('Start Clinic Setup')} →</a>
           <a class="btn quiet big" href="/login">${t('Already set up? Sign in')}</a>
         </div>
+        ${trustStrip}
       </div>`
     : html`<div class="greet-hero">
         <span class="greet-pill"><span class="pip-ok" aria-hidden="true"></span>${t('Clinic workspace ready')} · ${todayLabel()}</span>
         <div class="greet-identity">
           ${c?.logo_path ? clinicLogo(c, 'greet-logo') : html`<div class="greet-monogram" aria-hidden="true">${monogram(c?.name || 'Svastha One')}</div>`}
           <div>
-            <p class="greet-hello">${t(hello())}${last ? ` · ${c ? c.name : 'Svastha One'}` : ''}</p>
-            <h1>${last ? last.name : (c ? c.name : 'Svastha One')}</h1>
+            <p class="greet-hello">${t(hello())}${last && c ? ` · ${c.name}` : !c && !last ? ' · Svastha One' : ''}</p>
+            <h1>${last ? last.name : (c ? c.name : t('Calm operations for modern dental clinics.'))}</h1>
           </div>
         </div>
         ${last
           ? html`<p class="lede">Pick up where you left off in <strong>${c ? c.name : 'your clinic'}</strong>.</p>`
           : c?.tagline
             ? html`<p class="lede">${c.tagline}</p>`
-            : html`<p class="lede">${t('Sign in to your account to open your workspace.')}</p>`}
+            : c
+              ? html`<p class="lede">${t('Sign in to your account to open your workspace.')}</p>`
+              : html`<p class="lede">${t('Appointments, 3D tooth charting, prescriptions, lab orders, and consent — unified in one privacy-first workspace.')}</p>`}
         <div class="greet-actions">
           ${last
             ? html`<a class="btn primary big" href="/login?email=${encodeURIComponent(last.email)}" autofocus>${t('Continue')} (${last.name}) →</a>
@@ -96,13 +114,14 @@ router.get('/', (req, res) => {
                 <form method="post" action="/forget-user" class="inline-form"><button class="btn sm quiet" type="submit">${t('Not you?')}</button></form>`
             : html`<a class="btn primary big" href="/login" autofocus>${t('Sign in to Clinic')} →</a>`}
         </div>
+        ${trustStrip}
       </div>`;
 
   const rightCard = fresh
     ? html`<aside class="greet-card" aria-label="Setup overview">
         <div class="greet-card-head">
           <span class="label">5-Step Clinic Setup</span>
-          <span class="small muted">Guided onboarding</span>
+          <span class="greet-badge">Guided onboarding</span>
         </div>
         <ol class="greet-setup-list">
           <li><strong>Clinic identity &amp; branding</strong><span>Name, city, logo and accent colour</span></li>
@@ -111,37 +130,59 @@ router.get('/', (req, res) => {
           <li><strong>Staff &amp; permissions</strong><span>Dentists, receptionists and lab</span></li>
           <li><strong>Hours &amp; reminders</strong><span>Slots, follow-ups and go-live</span></li>
         </ol>
+        <div class="greet-card-foot">
+          <span class="small muted">Svastha One · ${t('Dental Practice OS')}</span>
+          <a class="btn sm primary" href="/onboarding">${t('Start Clinic Setup')} →</a>
+        </div>
       </aside>`
     : c
       ? html`<aside class="greet-card" aria-label="Clinic information">
           <div class="greet-card-head">
             <span class="label">${c.name}</span>
-            <span class="small muted">${todayLabel()}</span>
+            <span class="greet-badge ok">${todayLabel()}</span>
           </div>
           <dl class="greet-info-list">
             <div><dt>${t('Location')}</dt><dd>${c.city || t('Clinic workspace')}</dd></div>
             <div><dt>${t("Today's hours")}</dt><dd>${hoursText}</dd></div>
             <div><dt>${t('In-house lab')}</dt><dd>${hasLab ? t('Active') : t('Not configured')}</dd></div>
           </dl>
+          <div class="greet-modules" aria-label="Included modules">
+            <span>${icon('calendar')} ${t('Schedule & Queue')}</span>
+            <span>${icon('tooth')} ${t('3D Chart & Rx')}</span>
+            <span>${icon('flask')} ${t('Lab & Consent')}</span>
+          </div>
           <div class="greet-card-foot">
             <span class="small muted">${t('Clinic staff workspace')}</span>
-            <a class="btn sm" href="/login">${t('Sign in')} →</a>
+            <a class="btn sm primary" href="/login">${t('Sign in')} →</a>
           </div>
         </aside>`
       : html`<aside class="greet-card" aria-label="Workspace access">
           <div class="greet-card-head">
             <span class="label">${t('Clinic workspace')}</span>
-            <span class="small muted">${todayLabel()}</span>
+            <span class="greet-badge ok">${todayLabel()}</span>
           </div>
-          <p class="muted">${t('Sign in to your account to open your workspace.')}</p>
+          <ul class="greet-pillar-list">
+            <li>
+              <span class="greet-pillar-ico">${icon('calendar')}</span>
+              <div><strong>${t('Front Desk & Recall')}</strong><span>${t('Live patient queue, sitting reminders, and follow-up calls')}</span></div>
+            </li>
+            <li>
+              <span class="greet-pillar-ico">${icon('tooth')}</span>
+              <div><strong>${t('Chairside 3D & Rx')}</strong><span>${t('Interactive 3D FDI tooth chart and structured PDF prescriptions')}</span></div>
+            </li>
+            <li>
+              <span class="greet-pillar-ico">${icon('shield')}</span>
+              <div><strong>${t('Lab & Digital Consent')}</strong><span>${t('In-house lab order tracking, e-consent, and encrypted records')}</span></div>
+            </li>
+          </ul>
           <div class="greet-card-foot">
             <span class="small muted">${t('Authorized clinic staff only')}</span>
-            <a class="btn sm" href="/login">${t('Sign in')} →</a>
+            <a class="btn sm primary" href="/login">${t('Sign in')} →</a>
           </div>
         </aside>`;
 
   const foot = html`<footer class="greet-foot">
-    <span>Svastha One · Clinic Operations</span>
+    <span>Svastha One · ${t('Dental Practice Operations')}</span>
     <span class="greet-foot-links"><a href="/privacy">${t('Privacy')}</a><a href="/terms">${t('Terms')}</a><a href="/login">${t('Staff sign in')}</a></span>
   </footer>`;
 
