@@ -530,17 +530,27 @@
 
   var ptSearch = $$('[data-pt-search]')[0];
   if (ptSearch) {
-    ptSearch.addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter') return;
+    var ptGo = function () {
       var q = ptSearch.value.trim().toLowerCase();
-      if (!q) return;
-      e.preventDefault();
-      if (/tooth|teeth|chart|dental/.test(q)) location.href = '/p/teeth';
-      else if (/visit|book|appoint|cancel/.test(q)) location.href = '/p/appointments';
-      else if (/rx|prescrip|lab|report|bill|record|consent/.test(q)) location.href = '/p/records';
-      else if (/priv|data|whatsapp|lang|sign/.test(q)) location.href = '/p/privacy';
-      else location.href = '/p/records';
+      var who = ptSearch.getAttribute('data-who') || '';
+      var whoQ = who ? ('?who=' + encodeURIComponent(who)) : '';
+      if (!q) return false;
+      if (/tooth|teeth|chart|dental|பல்/.test(q)) location.href = '/p/teeth' + whoQ;
+      else if (/visit|book|appoint|cancel|வருகை/.test(q)) location.href = '/p/appointments' + whoQ;
+      else if (/rx|prescrip|lab|report|bill|record|consent|மருந்து|பதிவு/.test(q)) location.href = '/p/records' + whoQ;
+      else if (/priv|data|whatsapp|lang|sign|தனியுரிமை/.test(q)) location.href = '/p/privacy' + whoQ;
+      else location.href = '/p/records' + whoQ;
+      return true;
+    };
+    ptSearch.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && ptGo()) e.preventDefault();
     });
+    var ptSearchBtn = ptSearch.parentElement && $$('.pa-search-go', ptSearch.parentElement)[0];
+    if (ptSearchBtn) {
+      ptSearchBtn.addEventListener('click', function (e) {
+        if (ptGo()) e.preventDefault();
+      });
+    }
   }
 
   document.addEventListener('click', function (e) {

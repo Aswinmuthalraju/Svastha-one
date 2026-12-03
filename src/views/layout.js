@@ -340,22 +340,23 @@ export function publicPage({ title, lang = 'en', description = '', head = '', bo
 
 export function patientPage(req, { title, body, tab = '', clinic = null, patient = null, alerts = [] }) {
   const t = req.t;
+  const whoQ = (patient?.id && req.family?.length > 1) ? `?who=${encodeURIComponent(patient.id)}` : '';
   const tabs = [['/p', 'Home', 'home', 'home'], ['/p/teeth', 'My Teeth', 'tooth', 'teeth'], ['/p/appointments', 'Visits', 'calendar', 'appointments'], ['/p/records', 'Records', 'file', 'records'], ['/p/privacy', 'Privacy', 'shield', 'privacy']];
-  const topNav = html`<nav class="pa-top-nav" aria-label="Main navigation">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`;
+  const topNav = html`<nav class="pa-top-nav" aria-label="Main navigation">${tabs.map(([href, label, ic, key]) => html`<a href="${href}${whoQ}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`;
   const pName = patient?.name || req.patientClinic?.name || 'Svastha One';
   const leftHead = tab === 'home'
     ? html`<div class="pa-head-left"><div class="pa-avatar" aria-hidden="true">${initials(pName)}</div><div class="pa-welcome"><small>${t('Welcome Back')}</small><strong>${pName}</strong></div></div>`
-    : html`<a class="pa-circle-btn" href="/p" aria-label="${t('Back')}">${icon('arrowLeft')}</a><h1 class="pa-page-title">${t(title)}</h1>`;
+    : html`<div class="pa-head-left"><a class="pa-circle-btn" href="/p${whoQ}" aria-label="${t('Back')}">${icon('arrowLeft')}</a><h1 class="pa-page-title">${t(title)}</h1></div>`;
   const bellPop = html`<details class="pa-pop"><summary class="pa-circle-btn" aria-label="${t('Notifications')}">${icon('bell')}${alerts.length ? html`<span class="pa-bell-dot" aria-hidden="true"></span>` : ''}</summary>
     <div class="pa-pop-menu"><h4>${t('Notifications')}</h4>${alerts.length ? alerts.map((a) => html`<a class="pa-pop-item" href="${a.href}"><span>${a.label}</span>${icon('arrowUpRight')}</a>`) : html`<p class="small muted" style="margin:4px 0">${t('No new reminders')}</p>`}</div></details>`;
   return document_({
     title: `${t(title)} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
-    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=4"><meta name="apple-mobile-web-app-capable" content="yes">',
+    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=5"><meta name="apple-mobile-web-app-capable" content="yes">',
     body: html`<div class="pa"><header class="pa-head">${leftHead}${topNav}<div class="pa-head-right">${req.patientClinics?.length > 1
       ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">${t('Clinic')}</label><select id="pc" name="clinicId" class="pa-clinic-pill" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
       : ''}${bellPop}</div></header>
       <main id="main">${flashBox(req)}${draftNote(req.lang)}${body}</main></div>
-      <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}" aria-label="${t(label)}" title="${t(label)}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`
+      <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}${whoQ}" aria-label="${t(label)}" title="${t(label)}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`
   });
 }
 

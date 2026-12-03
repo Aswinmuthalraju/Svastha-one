@@ -106,6 +106,13 @@ export const TA = {
   'Where are my X-rays & prescriptions?': 'என் X-ray மற்றும் மருந்துச் சீட்டுகள் எங்கே?',
   'How do WhatsApp reminders work?': 'WhatsApp நினைவூட்டல்கள் எப்படி வேலை செய்கின்றன?',
   'Who can view my dental records?': 'என் பல் மருத்துவப் பதிவுகளை யார் பார்க்கலாம்?',
+  Sitting: 'அமர்வு',
+  'Date to be set by your dentist': 'பல் மருத்துவர் தேதி நிர்ணயிப்பார்',
+  'Due now': 'இப்போது செலுத்த வேண்டியது',
+  due: 'நிலுவை',
+  paid: 'செலுத்தப்பட்டது',
+  'Interactive 3D tooth chart': '3D பல் வரைபடம்',
+  'Book or sign forms': 'பதிவு அல்லது படிவம் கையொப்பம்',
 
   // common actions & headings
   'New appointment': 'புதிய சந்திப்பு', 'Find patient': 'நோயாளியைத் தேடு', 'Add a patient': 'நோயாளியைச் சேர்', 'Add patient': 'நோயாளியைச் சேர்',
