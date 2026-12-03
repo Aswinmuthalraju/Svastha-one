@@ -15,6 +15,7 @@ import { router as lab } from './routes/app-lab.js';
 import { router as billing } from './routes/app-billing.js';
 import { router as settings } from './routes/app-settings.js';
 import { router as setup } from './routes/app-setup.js';
+import { router as equipment } from './routes/app-equipment.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,7 +43,7 @@ export function createApp() {
   app.use('/', entry);
   app.use('/', authRouter);
   app.use('/', publicRouter);
-  app.use('/app', mw.requireStaff, today, daily, patients, clinical, lab, billing, manage, settings, setup);
+  app.use('/app', mw.requireStaff, today, daily, patients, clinical, lab, billing, manage, equipment, settings, setup);
 
   app.use(mw.notFound);
   app.use(mw.errorHandler);
