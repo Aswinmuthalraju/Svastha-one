@@ -235,6 +235,16 @@ export const TA = {
   'Root canal needed': 'வேர் சிகிச்சை தேவை', 'Root canal done': 'வேர் சிகிச்சை முடிந்தது',
   Missing: 'இல்லை', Extracted: 'எடுக்கப்பட்டது', Implant: 'இம்ப்ளான்ட்', Fractured: 'உடைந்தது', Other: 'மற்றவை',
 
+  // equipment
+  Equipment: 'உபகரணங்கள்', 'Total equipment': 'மொத்த உபகரணங்கள்', Working: 'செயல்பாட்டில்',
+  'Needs attention': 'கவனம் தேவை', 'Needs service': 'சர்வீஸ் தேவை', 'Out of order': 'பழுதடைந்துள்ளது',
+  'Service due': 'சர்வீஸ் நிலுவை', 'Last serviced': 'கடைசி சர்வீஸ்', 'Next service due': 'அடுத்த சர்வீஸ் தேதி',
+  Overdue: 'தாமதம்', 'Due soon': 'விரைவில்', Vendor: 'விற்பனையாளர்', 'Call vendor': 'விற்பனையாளரை அழை',
+  'Flag issue': 'பிரச்சினை குறி', 'Log service': 'சர்வீஸ் பதிவு செய்', 'Add equipment': 'உபகரணம் சேர்',
+  'Dental chair': 'பல் நாற்காலி', Sterilization: 'கிருமி நீக்கம்', 'Imaging / X-ray': 'X-ray / இமேஜிங்',
+  'Handpiece / Motor': 'ஹேண்ட்பீஸ் / மோட்டார்', 'Compressor / Suction': 'கம்ப்ரசர் / சக்ஷன்',
+  'No equipment matches': 'பொருந்தும் உபகரணங்கள் இல்லை', Edit: 'திருத்து',
+
   // client-side JS (slot picker, upload, queue dialog, greeting overlay)
   'Loading times': 'நேரங்கள் ஏற்றப்படுகின்றன',
   'No free times that day': 'அந்த நாளில் காலியான நேரங்கள் இல்லை',
