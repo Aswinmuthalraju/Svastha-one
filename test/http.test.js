@@ -399,3 +399,42 @@ test('QA audit regression checks: booking links, rx filter, accessibility labels
   ok(sw, 'sw.js');
   assert.match(sw.text_, /prescriptions/);
 });
+
+test('equipment tracker: receptionist manages, flags issues, owner sees alerts, only admin deletes', async () => {
+  const desk = await signIn('desk@clinic.test');
+  const owner = await signIn('asha@clinic.test');
+  const adm = await signIn('admin@clinic.test');
+
+  ok(await desk.get('/app/equipment'), 'equipment page renders');
+
+  await desk.post('/app/equipment', {
+    name: 'Autoclave Class B',
+    category: 'sterilization',
+    location: 'Sterilization Room',
+    status: 'working',
+    last_serviced_on: '2026-10-01',
+    next_service_due: '2027-01-15',
+    vendor_name: 'SterilCare',
+    vendor_phone: '+919840033220',
+    note: 'Monthly spore test'
+  });
+  const eq = db.get('SELECT * FROM equipment WHERE clinic_id = ? AND name = ?', clinic.id, 'Autoclave Class B');
+  assert.ok(eq);
+  assert.equal(eq.status, 'working');
+
+  await owner.post(`/app/equipment/${eq.id}/flag`, { status: 'out_of_order', note: 'Door gasket leaking' });
+  const flagged = db.get('SELECT * FROM equipment WHERE id = ?', eq.id);
+  assert.equal(flagged.status, 'out_of_order');
+  assert.equal(flagged.note, 'Door gasket leaking');
+  const ownerHome = (await owner.get('/app')).text_;
+  assert.match(ownerHome, /Open Equipment/);
+
+  assert.equal((await desk.post(`/app/equipment/${eq.id}/delete`, {})).status, 403);
+  await desk.post(`/app/equipment/${eq.id}/service`, {});
+  const fixed = db.get('SELECT * FROM equipment WHERE id = ?', eq.id);
+  assert.equal(fixed.status, 'working');
+  assert.equal(fixed.note, null);
+
+  await adm.post(`/app/equipment/${eq.id}/delete`, {});
+  assert.equal(db.get('SELECT * FROM equipment WHERE id = ?', eq.id), undefined);
+});
