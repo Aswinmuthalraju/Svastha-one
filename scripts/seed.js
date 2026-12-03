@@ -175,6 +175,22 @@ async function populate(c, team, { count = 18, noShowRate = 0.08, seed = 0, quot
     Billing.addExpense(c, { date, category, amount: money(amount * 0.4), description: 'Sample entry' }, team.owner.id);
   }
 
+  /* equipment condition & service schedule */
+  const eqItems = [
+    ['Dental Chair 1', 'chair', 'Operatory 1', 'working', addDaysDate(today, -45), addDaysDate(today, 45), 'Ramesh Dental Tech', '+919840022110', 'Routine hydraulic check ok'],
+    ['Dental Chair 2', 'chair', 'Operatory 2', 'needs_service', addDaysDate(today, -80), addDaysDate(today, 5), 'Ramesh Dental Tech', '+919840022110', 'Foot pedal sticking; technician booked for Friday'],
+    ['Autoclave Class B', 'sterilization', 'Sterilization Room', 'working', addDaysDate(today, -88), addDaysDate(today, 2), 'SterilCare India', '+919840033220', 'Monthly spore test due this week'],
+    ['RVG X-Ray Sensor', 'imaging', 'Operatory 1', 'working', addDaysDate(today, -30), addDaysDate(today, 60), 'Surya Imaging', '+919840044330', null],
+    ['Air Compressor', 'compressor', 'Utility Bay', 'working', addDaysDate(today, -20), addDaysDate(today, 70), 'Kaveri Air Systems', '+919840055440', null]
+  ];
+  for (const [name, category, location, status, lastOn, nextDue, vName, vPhone, note] of eqItems) {
+    db.run(
+      `INSERT INTO equipment (id, clinic_id, name, category, location, status, last_serviced_on, next_service_due, vendor_name, vendor_phone, note, updated_by, updated_at, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      id('eq_'), c.id, name, category, location, status, lastOn, nextDue, vName, vPhone, note, team.desk.id, now, now
+    );
+  }
+
   if (retain) {
     /* a sitting that asked to move, one without consent */
     const t5 = story(p13, 'Root canal', 3, 4000, 1);
