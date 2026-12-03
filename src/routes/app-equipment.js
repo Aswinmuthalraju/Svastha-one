@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { html } from '../lib/html.js';
+import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
@@ -86,9 +86,9 @@ router.get('/equipment', guard('equipment'), (req, res) => {
     title: t('Equipment'),
     body: html`${pageHead(t('Equipment'), 'Track chair, sterilization, and imaging condition, service dates, and vendor contacts.')}
       ${kpiStrip(kpis)}
-      <div class="b-filter-row" role="group" aria-label="Filter equipment" style="margin-bottom:16px">
-        ${filters.map(([k, lbl]) => html`<a class="b-filter-pill ${filter === k ? 'active' : ''}" href="/app/equipment?filter=${k}">${lbl}</a>`)}
-      </div>
+      <nav class="tabs" role="navigation" aria-label="Filter equipment" style="margin-bottom:16px">
+        ${filters.map(([k, lbl]) => html`<a href="/app/equipment?filter=${k}" ${filter === k ? raw('aria-current="page"') : ''}>${lbl}</a>`)}
+      </nav>
 
       ${rows.length ? html`<div class="stack" style="margin-bottom:24px">${rows.map((e) => {
         const [stLabel, stKind] = STATUS_META[e.status] || ['Working', 'ok'];
