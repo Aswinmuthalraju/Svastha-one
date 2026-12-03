@@ -12,12 +12,12 @@ export const ROLE_HELP = {
   lab: 'Processes lab orders and publishes results. Sees only the patient details printed on an order.'
 };
 
-const OPERATIONS = ['patients', 'appointments', 'queue', 'treatments', 'calls', 'records_view', 'lab_view', 'consent_view'];
+const OPERATIONS = ['patients', 'appointments', 'queue', 'treatments', 'calls', 'records_view', 'lab_view', 'consent_view', 'equipment'];
 const BASE = {
-  admin: [...OPERATIONS, 'messages', 'reports', 'billing', 'finance', 'settings', 'content', 'locations', 'setup', 'delete', 'consent_handle'],
-  owner: [...OPERATIONS, 'messages', 'reports', 'billing', 'finance', 'settings', 'content', 'locations'],
+  admin: [...OPERATIONS, 'equipment_manage', 'messages', 'reports', 'billing', 'finance', 'settings', 'content', 'locations', 'setup', 'delete', 'consent_handle'],
+  owner: [...OPERATIONS, 'equipment_manage', 'messages', 'reports', 'billing', 'finance', 'settings', 'content', 'locations'],
   dentist: [...OPERATIONS, 'reports', 'content', 'clinical', 'consent_handle'],
-  front_desk: [...OPERATIONS, 'messages', 'billing', 'consent_handle'],
+  front_desk: [...OPERATIONS, 'equipment_manage', 'messages', 'billing', 'consent_handle'],
   lab: ['lab_view', 'lab_process']
 };
 
@@ -45,7 +45,9 @@ const DENIED = {
   lab_process: 'Lab results are entered by the clinic\'s lab assistant.',
   content: 'Education articles are managed by dentists and the clinic owner.',
   locations: 'Comparing branches is available to the clinic owner.',
-  patients: 'Your role does not open patient records. Use the lab queue.'
+  patients: 'Your role does not open patient records. Use the lab queue.',
+  equipment: 'Equipment tracking is available to clinic staff, dentists, and owners.',
+  equipment_manage: 'Only reception, the clinic owner, or the admin can add or update equipment records. Dentists can flag issues.'
 };
 export const deniedMessage = (cap, clinicName) => (DENIED[cap] || 'Your role cannot open this page.').replace('{clinic}', clinicName);
 
