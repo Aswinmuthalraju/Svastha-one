@@ -46,13 +46,17 @@ const P = {
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
 
-const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=16">';
+const FONTS = '<link rel="preload" href="/fonts/AtkinsonHyperlegible-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/css/app.css?v=17">';
 const ICONS = '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">';
-const HEAD = (title, extra = '') => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#F4F5F4">${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
+const HEAD = (title, extra = '', description = '') => {
+  const hasDesc = /name=["']description["']/i.test(extra);
+  const descTag = hasDesc ? '' : `<meta name="description" content="${esc(description || `${title} — Svastha One dental practice workspace`)}">`;
+  return html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="theme-color" content="#F4F5F4">${raw(descTag)}${raw(FONTS)}${raw(ICONS)}${raw(extra)}`;
+};
 
-export function document_({ title, lang = 'en', bodyClass = '', head = '', body, scripts = true }) {
+export function document_({ title, lang = 'en', bodyClass = '', head = '', description = '', body, scripts = true }) {
   const i18nJson = scripts ? JSON.stringify(clientTranslations(lang)).replace(/</g, '\\u003c') : '';
-  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw(`<script type="application/json" id="sv-i18n">${i18nJson}</script><script src="/js/app.js?v=7" defer></script>`) : ''}</body></html>`;
+  const rendered = '<!doctype html>' + html`<html lang="${lang}" data-theme="light"><head>${HEAD(title, head, description)}</head><body class="${bodyClass}"><a class="skip" href="#main">${translator(lang)('Skip to content')}</a>${body}${scripts ? raw(`<script type="application/json" id="sv-i18n">${i18nJson}</script><script src="/js/app.js?v=8" defer></script>`) : ''}</body></html>`;
   return translateHtml(rendered, lang);
 }
 
@@ -199,7 +203,7 @@ function liveRail(req) {
     const orders = db.all(`SELECT o.*, p.name AS pname FROM lab_orders o JOIN patients p ON p.id = o.patient_id
       WHERE o.clinic_id = ? AND o.status IN ('requested','in_progress','rejected') ORDER BY CASE o.urgency WHEN 'urgent' THEN 0 ELSE 1 END, o.created_at LIMIT 14`, clinic.id);
     return html`<div class="d-rail-head"><h2>${t('Lab queue')}</h2><span class="d-rail-count">${orders.length}</span></div>
-      <div class="d-rail-search">${icon('search')}<input type="search" placeholder="Search order or patient" aria-label="Search lab queue" data-rail-search></div>
+      <div class="d-rail-search">${icon('search')}<input type="search" id="rail-search-lab" name="railSearch" placeholder="Search order or patient" aria-label="Search lab queue" data-rail-search></div>
       <div class="d-rail-list">${orders.length ? orders.map((o, idx) => html`<a class="d-qcard pastel-${idx % 3} ${o.urgency === 'urgent' ? 'urgent' : ''}" href="/app/lab/${o.id}" data-rail-card data-status="${o.status}" data-q="${o.order_code.toLowerCase()} ${o.pname.toLowerCase()} ${o.test_type.toLowerCase()}">
         <div class="d-qcard-top"><div class="d-avatar">${initials(o.pname)}</div><div class="d-qcard-info"><strong>${o.pname}</strong><small>${o.test_type}</small></div><span class="d-qcard-num mono">${o.order_code.split('-').pop()}</span></div>
         <div class="d-qcard-foot">${statusChip(o.status, t)}${o.urgency === 'urgent' ? chip('Urgent', 'alert') : ''}</div>
@@ -228,7 +232,7 @@ function liveRail(req) {
     ORDER BY CASE a.status WHEN 'arrived' THEN 0 WHEN 'in_consult' THEN 1 WHEN 'booked' THEN 2 ELSE 3 END, a.starts_at LIMIT 24`, clinic.id, from, to);
   const nextAction = { booked: ['arrived', t('Arrived')], arrived: ['in_consult', t('Start consult')], in_consult: ['done', t('Finish')] };
   return html`<div class="d-rail-head"><h2>Patient Queue</h2><span class="d-rail-count">${appts.filter((a) => a.status !== 'done' && a.status !== 'no_show').length}</span></div>
-    <div class="d-rail-search">${icon('search')}<input type="search" placeholder="Search for patient" aria-label="Search for patient" data-rail-search></div>
+    <div class="d-rail-search">${icon('search')}<input type="search" id="rail-search-queue" name="railSearch" placeholder="Search for patient" aria-label="Search for patient" data-rail-search></div>
     <div class="d-rail-filters" role="group" aria-label="Filter queue">
       <button type="button" class="active" data-rail-filter="all">All</button>
       <button type="button" data-rail-filter="booked">Booked</button>
@@ -282,7 +286,7 @@ export function staffPage(req, { title, body, showRail: railOpt } = {}) {
   const path = req.baseUrl + (req.path === '/' ? '' : req.path);
   const showRail = railOpt ?? false; // the live queue is a slide-out drawer on every page, never a column that squeezes the work area
   const switcher = (key) => (memberships.length > 1
-    ? html`<form method="post" action="/app/switch" class="d-clinic-switch"><label class="hide" for="cs-${key}">${t('Clinic')}</label><select id="cs-${key}" name="clinicId" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select><noscript><button class="btn sm" type="submit">Switch</button></noscript></form>`
+    ? html`<form method="post" action="/app/switch" class="d-clinic-switch"><label class="sr-only" for="cs-${key}">${t('Clinic')}</label><select id="cs-${key}" name="clinicId" aria-label="${t('Clinic')}" data-autosubmit>${memberships.map((m) => html`<option value="${m.clinic_id}" ${m.clinic_id === clinic.id ? raw('selected') : ''}>${m.clinic_name}</option>`)}</select><noscript><button class="btn sm" type="submit">Switch</button></noscript></form>`
     : html`<span class="d-clinic-pill">${clinic.name}</span>`);
   const brand = html`<a class="brand" href="${homeFor(role)}">${clinicLogo(clinic, 'logo sm')}<span>Svastha One</span></a>`;
   const banners = html`${draftNote(req.lang)}${user.must_change_password ? html`<div class="callout" style="margin-bottom:18px">You are using a temporary password. <a href="/app/my-settings">Choose your own</a>.</div>` : ''}`;
@@ -351,9 +355,9 @@ export function patientPage(req, { title, body, tab = '', clinic = null, patient
     <div class="pa-pop-menu"><h4>${t('Notifications')}</h4>${alerts.length ? alerts.map((a) => html`<a class="pa-pop-item" href="${a.href}"><span>${a.label}</span>${icon('arrowUpRight')}</a>`) : html`<p class="small muted" style="margin:4px 0">${t('No new reminders')}</p>`}</div></details>`;
   return document_({
     title: `${t(title)} · ${req.patientClinic?.name || 'Svastha One'}`, lang: req.lang, bodyClass: `patient ${accentClass(clinic)}`,
-    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=5"><meta name="apple-mobile-web-app-capable" content="yes">',
+    head: '<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/patient-css/patient.css?v=6"><meta name="apple-mobile-web-app-capable" content="yes">',
     body: html`<div class="pa"><header class="pa-head">${leftHead}${topNav}<div class="pa-head-right">${req.patientClinics?.length > 1
-      ? html`<form method="post" action="/p/switch"><label class="hide" for="pc">${t('Clinic')}</label><select id="pc" name="clinicId" class="pa-clinic-pill" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
+      ? html`<form method="post" action="/p/switch"><label class="sr-only" for="pc">${t('Clinic')}</label><select id="pc" name="clinicId" class="pa-clinic-pill" aria-label="${t('Clinic')}" data-autosubmit>${req.patientClinics.map((c) => html`<option value="${c.id}" ${c.id === req.patientClinic.id ? raw('selected') : ''}>${c.name}</option>`)}</select></form>`
       : ''}${bellPop}</div></header>
       <main id="main">${flashBox(req)}${draftNote(req.lang)}${body}</main></div>
       <nav class="pa-nav" aria-label="App">${tabs.map(([href, label, ic, key]) => html`<a href="${href}${whoQ}" aria-label="${t(label)}" title="${t(label)}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t(label)}</span></a>`)}</nav>`

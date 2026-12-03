@@ -32,6 +32,7 @@ router.get('/queue', guard('queue'), (req, res) => {
   const moves = (a) => (D.QUEUE_FLOW[a.status] || []).filter((s) => s !== 'cancelled');
   const card = (a) => html`<div class="qcard ${moves(a).length ? 'draggable' : ''}" data-id="${a.id}" data-name="${a.pname}" data-from="${a.status}" data-moves="${moves(a).join(' ')}"><div><b>${a.pname}</b> ${noShowBadge(a.no_shows)}<div class="small muted">${showTime(a.starts_at)} · ${a.reason || 'Visit'}</div></div><div class="row">${actions(a)}</div></div>`;
   const columns = [['booked', 'Expected'], ['arrived', 'Waiting'], ['in_consult', 'In consult'], ['done', 'Done']];
+  const colEmpty = { booked: 'No expected visits', arrived: 'No patients waiting', in_consult: 'No consults in progress', done: 'No finished visits yet' };
   const nextUp = col('arrived')[0];
   res.send(staffPage(req, {
     title: t('Queue'),
@@ -41,7 +42,7 @@ router.get('/queue', guard('queue'), (req, res) => {
         ${col('no_show').length ? html`<span class="small muted">${col('no_show').length} marked no-show today</span>` : ''}</div>
       <div data-refresh="30" data-alert-count="${col('arrived').length}" data-alert-key="queue" data-sound="${prefs.sound ? '1' : '0'}">
       ${view === 'board' ? html`<div class="qtabs" role="tablist" data-qtabs>${columns.map(([k, label], i) => html`<button type="button" role="tab" data-col="${k}" aria-selected="${i === 1 ? 'true' : 'false'}">${t(label)} <span class="mono">${col(k).length}</span></button>`)}</div>
-        <div class="queue">${columns.map(([k, label], i) => html`<section class="qcol ${i === 1 ? 'on' : ''}" data-col="${k}" data-drop="${k}" data-label="${t(label)}" aria-label="${t(label)}"><h3>${t(label)} <span class="mono">${col(k).length}</span></h3>${col(k).map(card)}</section>`)}</div>
+        <div class="queue">${columns.map(([k, label], i) => html`<section class="qcol ${i === 1 ? 'on' : ''}" data-col="${k}" data-drop="${k}" data-label="${t(label)}" aria-label="${t(label)}"><h3>${t(label)} <span class="mono">${col(k).length}</span></h3>${col(k).length ? col(k).map(card) : html`<p class="qempty muted small">${t(colEmpty[k])}</p>`}</section>`)}</div>
         <div class="qnoshow" data-drop="no_show" data-label="${t('No-show')}">Drop here to mark as ${t('No-show').toLowerCase()}</div>
         <p class="hint">Drag a patient to the next step, or use the buttons. On a touch screen, press and hold a card first.</p>`
       : appts.length ? html`<div class="tablewrap"><table class="cards"><thead><tr><th>${t('Time')}</th><th>${t('Patient')}</th><th>${t('Status')}</th><th></th></tr></thead><tbody>${appts.map((a) => html`<tr><td class="mono num" data-th="${t('Time')}">${showTime(a.starts_at)}</td><td data-th="${t('Patient')}"><a class="name" href="/app/patients/${a.patient_id}">${a.pname}</a> ${noShowBadge(a.no_shows)}</td><td data-th="${t('Status')}">${statusChip(a.status, t)}</td><td class="actions">${actions(a)}</td></tr>`)}</tbody></table></div>` : empty(t('No appointments today'), '')}

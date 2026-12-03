@@ -88,7 +88,10 @@ export const TA = {
   'Interactive 3D tooth chart': '3D பல் வரைபடம்', 'Upcoming & past visits': 'வரவிருக்கும் & முந்தைய வருகைகள்',
   'Rx, labs & consent PDFs': 'மருந்துகள், ஆய்வகம் & படிவங்கள்', 'Book or sign forms': 'நேரம் பதிவு அல்லது படிவம்',
   'Care status': 'பராமரிப்பு நிலை', 'All caught up': 'எல்லாம் தயார்', 'Action needed': 'செயல் தேவை',
-  Past: 'முந்தையவை', Prescriptions: 'மருந்துச் சீட்டுகள்', Reports: 'அறிக்கைகள்', Bills: 'கட்டணப் பில்கள்',
+  Past: 'முந்தையவை', Prescriptions: 'மருந்துச் சீட்டுகள்', Report: 'அறிக்கை', Reports: 'அறிக்கைகள்', Bill: 'பில்', Bills: 'கட்டணப் பில்கள்',
+  'Your dental care portal': 'உங்கள் பல் பராமரிப்பு தளம்',
+  'No expected visits': 'எதிர்பார்க்கப்படும் வருகைகள் இல்லை', 'No patients waiting': 'காத்திருக்கும் நோயாளிகள் இல்லை',
+  'No consults in progress': 'ஆலோசனையில் யாரும் இல்லை', 'No finished visits yet': 'முடிந்த வருகைகள் இல்லை',
   'Sign out': 'வெளியேறு', Family: 'குடும்பம்', 'Active plans': 'செயலில் உள்ள திட்டங்கள்', 'Pending forms': 'நிலுவைப் படிவங்கள்',
   Back: 'பின்செல்', Notifications: 'அறிவிப்புகள்', 'No new reminders': 'புதிய நினைவூட்டல்கள் இல்லை',
   'Inside your portal': 'உங்கள் தளத்தில்', 'Your Dental Care Portal': 'உங்கள் பல் பராமரிப்பு தளம்', 'OTP sign-in': 'OTP உள்நுழைவு',
@@ -302,7 +305,7 @@ const CLIENT_KEYS = [
   ' did not come?', "This is added to the patient's timeline. Only the admin can remove it.",
   'Mark arrived', 'Start consult', 'Finish visit', 'Record no-show', 'Back', 'Next',
   'Continue', "Let\u2019s set up your workspace", "Let\u2019s configure your clinic workspace",
-  'Clinic workspace ready', 'Welcome back, ', 'Welcome to ',
+  'Clinic workspace ready', 'Your dental care portal', 'Welcome back, ', 'Welcome to ',
   'Tooth', 'Clinical note:', 'Edit tooth', 'No issues recorded on this tooth.',
   'Your dentist recorded this condition.', 'Hide gums', 'Show gums', 'Show 2D chart', 'Show 3D model'
 ];

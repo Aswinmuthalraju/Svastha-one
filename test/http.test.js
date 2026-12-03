@@ -148,7 +148,10 @@ test('education articles need a dentist approval and pass the linter', async () 
   assert.equal((await browser().get(`/c/asha-dental/learn/brushing`)).status, 404, 'draft is not public');
   r = await staff.post(`/app/content/${aid}/approve`, { ok: 'on' });
   assert.equal(r.status, 302);
-  ok(await browser().get('/c/asha-dental/learn/brushing'), 'approved article');
+  const article = await browser().get('/c/asha-dental/learn/brushing');
+  ok(article, 'approved article');
+  assert.match(article.text_, /<h2>The basics<\/h2><p>Brush twice a day/);
+  assert.doesNotMatch(article.text_, /<h2>The basics\s+Brush twice/);
   // Editing a live article takes it offline again.
   await staff.post(`/app/content/${aid}`, { title: 'How to brush', body: 'We are the best in town.' });
   assert.equal((await browser().get('/c/asha-dental/learn/brushing')).status, 404);
@@ -337,4 +340,62 @@ test('redesigned navigation: no More dump, contextual subnav, and full-width non
   assert.equal(setup.status, 200);
   assert.match(setup.text_, /\/app\/setup\/branding/);
   assert.match(setup.text_, /\/app\/setup\/deletions/);
+});
+
+test('QA audit regression checks: booking links, rx filter, accessibility labels, queue empty state, and SW rules', async () => {
+  // Re-verify patient portal links, free-text Rx classification, and correction download
+  const { createClinic, createUser } = await import('../src/bootstrap.js');
+  const uid = createUser({ name: 'Dr QA', email: 'qa@clinic.test', password: 'a-long-password' });
+  const qa = createClinic({ name: 'QA Dental', city: 'Chennai', ownerUserId: uid, ownerIsDentist: true, plan: 'retain' });
+  const qaClinic = D.getClinic(qa.clinicId);
+  const qaPatient = D.createPatient(qaClinic, { name: 'QA Patient', phone: '9840066666', lang: 'en', optIn: true });
+  const qaStaff = await signIn('qa@clinic.test');
+  await qaStaff.post(`/app/patients/${qaPatient.id}/documents`, { kind: 'prescription', title: 'Post-RCT Rx', body: 'Amoxicillin 500mg', shared: '1' });
+  const doc = db.get("SELECT * FROM documents WHERE clinic_id = ? AND title = 'Post-RCT Rx'", qaClinic.id);
+  await qaStaff.post(`/app/documents/${doc.id}/addendum`, { body: 'Take after meals' });
+
+  // Paid invoice to verify "1 Bill" singular and "Due balance ₹0" copy
+  const B = await import('../src/services/billing.js');
+  const inv = B.createInvoice(qaClinic, qaPatient, { items: [{ description: 'Checkup', unitPrice: 500 }] }, uid);
+  B.addPayment(qaClinic, inv.id, { amount: 500, method: 'upi' }, uid);
+
+  resetRateLimits();
+  const pt = browser(ptBase);
+  await pt.post('/p/login', { phone: '9840066666' });
+  const code = /your code is (\d{6})/.exec(decodeURIComponent(pt.jar.get('sv_flash')))[1];
+  await pt.post('/p/verify', { phone: '+919840066666', code });
+
+  const ptEntry = await browser(ptBase).get('/');
+  assert.match(ptEntry.text_, /data-greet-sub="Your dental care portal"/);
+  assert.match(ptEntry.text_, /<meta name="description"/);
+
+  const ptHome = await pt.get('/p');
+  ok(ptHome, 'qa patient home');
+  assert.doesNotMatch(ptHome.text_, /href="\/c\/qa-dental\/book"/, 'no relative /c/ booking link in patient portal');
+  assert.match(ptHome.text_, /href="http:\/\/localhost:3000\/c\/qa-dental\/book"/);
+  assert.match(ptHome.text_, /1 Rx · 0 Reports · 1 Bill</);
+  assert.match(ptHome.text_, /<small>Due balance<\/small><strong>₹0<\/strong>/);
+
+  const ptRecords = await pt.get('/p/records');
+  ok(ptRecords, 'qa patient records');
+  assert.match(ptRecords.text_, /data-pt-item="rx"[\s\S]*Post-RCT Rx/);
+  assert.match(ptRecords.text_, new RegExp(`/p/documents/${doc.id}/pdf`));
+
+  const ptAppts = await pt.get('/p/appointments');
+  assert.doesNotMatch(ptAppts.text_, /href="\/c\/qa-dental\/book"/);
+  const ptPrivacy = await pt.get('/p/privacy');
+  assert.doesNotMatch(ptPrivacy.text_, /href="\/c\/qa-dental\/book"/);
+
+  // Accessibility labels & queue empty state
+  const patientsPage = await qaStaff.get('/app/patients');
+  assert.match(patientsPage.text_, /<label class="sr-only" for="q"/);
+  assert.match(patientsPage.text_, /id="rail-search-queue"/);
+  assert.match(patientsPage.text_, /<meta name="description"/);
+  const queuePage = await qaStaff.get('/app/queue');
+  assert.match(queuePage.text_, /No patients waiting/);
+
+  // Service worker excludes /p/prescriptions from caching
+  const sw = await browser(ptBase).get('/sw.js');
+  ok(sw, 'sw.js');
+  assert.match(sw.text_, /prescriptions/);
 });

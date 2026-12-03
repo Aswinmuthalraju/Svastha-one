@@ -29,7 +29,7 @@ router.get('/patients', guard('patients'), (req, res) => {
   res.send(staffPage(req, {
     title: t('Patients'),
     body: html`${pageHead(t('Patients'), q || noConsent ? `${rows.length} matching` : `${total} in this clinic`)}
-      <form method="get" action="/app/patients" class="row" role="search"><div class="grow"><label class="hide" for="q">Search</label><input id="q" name="q" value="${q}" placeholder="Search by name or phone" type="search"></div><button class="btn" type="submit">${t('Search')}</button></form>
+      <form method="get" action="/app/patients" class="row" role="search"><div class="grow"><label class="sr-only" for="q">${t('Search')}</label><input id="q" name="q" value="${q}" placeholder="Search by name or phone" aria-label="${t('Search')}" type="search"></div><button class="btn" type="submit">${t('Search')}</button></form>
       <nav class="tabs" aria-label="Filter" style="margin-top:12px"><a href="/app/patients" ${noConsent ? '' : raw('aria-current="page"')}>All</a><a href="/app/patients?filter=noconsent" ${noConsent ? raw('aria-current="page"') : ''}>${t('No WhatsApp consent')}</a></nav>
       <details class="panel" style="margin:16px 0" ${req.query.add || !total ? raw('open') : ''}><summary>${icon('plus')} ${t('Add a patient')}</summary>
         <form method="post" action="/app/patients" class="stack" style="margin-top:14px">

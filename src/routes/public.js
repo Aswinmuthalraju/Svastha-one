@@ -80,7 +80,12 @@ router.get('/c/:slug/learn/:article', (req, res) => {
   const a = db.get("SELECT * FROM articles WHERE clinic_id = ? AND slug = ? AND status = 'approved'", c.id, req.params.article);
   if (!a) throw new D.UserError('This article does not exist.', 404);
   const approver = db.get('SELECT u.name, m.qualification FROM users u JOIN memberships m ON m.user_id = u.id AND m.clinic_id = ? WHERE u.id = ?', c.id, a.approved_by);
-  const blocks = a.body.split(/\n{2,}/).map((b) => (b.startsWith('## ') ? html`<h2>${b.slice(3)}</h2>` : html`<p>${b}</p>`));
+  const blocks = a.body.split(/\n{2,}/).map((b) => {
+    if (!b.startsWith('## ')) return html`<p>${b}</p>`;
+    const nl = b.indexOf('\n');
+    if (nl === -1) return html`<h2>${b.slice(3).trim()}</h2>`;
+    return html`<h2>${b.slice(3, nl).trim()}</h2><p>${b.slice(nl + 1).trim()}</p>`;
+  });
   res.send(publicPage({
     clinic: c, title: `${a.title} · ${c.name}`, description: a.title,
     nav: html`<header class="pub-head"><a href="/c/${c.slug}" style="font:700 20px var(--f-display);color:var(--ink);text-decoration:none">${c.name}</a><nav><a href="/c/${c.slug}">Home</a></nav></header>`,

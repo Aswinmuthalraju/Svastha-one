@@ -15,7 +15,10 @@ body.greet-page {
   --pt-card: #FFFFFF;
   --pt-shadow: 0 8px 24px rgba(17, 20, 19, 0.05);
   --pt-shadow-lg: 0 14px 36px rgba(17, 20, 19, 0.11);
-  background: linear-gradient(180deg, #EDE7E0 0%, #F5F5F7 240px) fixed;
+  background-color: var(--pt-bg);
+  background-image: linear-gradient(180deg, #EDE7E0 0%, #F5F5F7 320px);
+  background-repeat: no-repeat;
+  min-height: 100dvh;
   color: var(--pt-ink);
   overflow-wrap: break-word;
 }

@@ -392,10 +392,11 @@
     if (!entryShown) {
       try { sessionStorage.setItem(entrySessionKey, '1'); } catch (e) {}
       var isFreshInstall = entryGreet.getAttribute('data-greet-fresh') === '1';
+      var customSub = entryGreet.getAttribute('data-greet-sub');
       showGreetingOverlay({
         clinicName: entryGreet.getAttribute('data-greet-clinic'),
         customMessage: entryGreet.getAttribute('data-greet-title'),
-        subText: isFreshInstall ? tr('Let\u2019s configure your clinic workspace') : tr('Clinic workspace ready'),
+        subText: customSub || (isFreshInstall ? tr('Let\u2019s configure your clinic workspace') : tr('Clinic workspace ready')),
         storageKey: 'hasVisited_entry'
       });
     }
