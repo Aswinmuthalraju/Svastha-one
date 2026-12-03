@@ -42,6 +42,7 @@ const P = {
   arrowUpRight: 'M7 17L17 7M7 7h10v10',
   sparkle: 'M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7z',
   chevDown: 'M6 9l6 6 6-6',
+  wrench: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z',
   tooth: 'M7 4c-2 0-3 2-3 4.5 0 3 1.5 5 2 8 .4 2.5 1 4.5 2 4.5s1.5-2.5 2.5-4.5c.4-.8 2.6-.8 3 0 1 2 1.5 4.5 2.5 4.5s1.6-2 2-4.5c.5-3 2-5 2-8C20 6 19 4 17 4c-1.8 0-3 1-5 1S8.8 4 7 4z'
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[name] || P.file}"/></svg>`);
@@ -97,6 +98,8 @@ function primaryNavItems(req) {
 
   const openCalls = retention && can('calls') ? count('SELECT COUNT(*) AS n FROM tasks WHERE clinic_id = ? AND resolved_at IS NULL') : 0;
   const openLab = can('lab_view') ? count("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress','rejected')") : 0;
+  const eqDue = addDaysDate(localDate(), 7);
+  const eqAlerts = can('equipment') ? db.get("SELECT COUNT(*) AS n FROM equipment WHERE clinic_id = ? AND (status != 'working' OR (next_service_due IS NOT NULL AND next_service_due <= ?))", clinic.id, eqDue).n : 0;
   const draftEdu = can('content') && planAllows(clinic, 'education') ? count("SELECT COUNT(*) AS n FROM articles WHERE clinic_id = ? AND status = 'draft'") : 0;
 
   const items = [
@@ -107,6 +110,7 @@ function primaryNavItems(req) {
     }),
     item('/app/patients', 'Patients', 'users', 'patients', { match: ['/app/patients', '/app/consent'] }),
     item('/app/lab', 'Lab', 'flask', 'lab_view', { match: ['/app/lab'], count: role === 'dentist' ? 0 : openLab }),
+    item('/app/equipment', 'Equipment', 'wrench', 'equipment', { match: ['/app/equipment'], count: eqAlerts }),
     item('/app/billing', 'Billing', 'rupee', 'billing', { match: ['/app/billing', '/app/finance'] }),
     item('/app/reports', 'Reports', 'chart', 'reports', { match: ['/app/reports', '/app/treatments', '/app/locations'] })
   ];
@@ -272,6 +276,11 @@ function notificationsPopover(req) {
   if (readyLab && role === 'front_desk') alerts.push({ href: '/app/lab/done', label: `${readyLab} lab report${readyLab > 1 ? 's' : ''} ready to print` });
   const openLab = db.get("SELECT COUNT(*) AS n FROM lab_orders WHERE clinic_id = ? AND status IN ('requested','in_progress')", clinic.id).n;
   if (openLab && role === 'lab') alerts.push({ href: '/app/lab', label: `${openLab} open lab order${openLab > 1 ? 's' : ''}` });
+  if (role !== 'lab') {
+    const eqSoon = addDaysDate(localDate(), 7);
+    const eqWarn = db.get("SELECT COUNT(*) AS n FROM equipment WHERE clinic_id = ? AND (status != 'working' OR (next_service_due IS NOT NULL AND next_service_due <= ?))", clinic.id, eqSoon).n;
+    if (eqWarn) alerts.push({ href: '/app/equipment?filter=attention', label: `${eqWarn} equipment item${eqWarn > 1 ? 's' : ''} need attention` });
+  }
   return html`<details class="d-pop"><summary class="d-circle-btn" aria-label="Notifications">${icon('bell')}${alerts.length ? html`<span class="d-bell-dot" aria-hidden="true"></span>` : ''}</summary>
     <div class="d-pop-menu right">${alerts.length ? alerts.map((a) => html`<a href="${a.href}">${a.label}</a>`) : html`<span class="small muted" style="padding:8px 10px;display:block">No new alerts</span>`}</div></details>`;
 }
