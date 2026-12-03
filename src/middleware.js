@@ -79,10 +79,11 @@ export const guard = (cap, feature) => (req, res, next) => {
   next();
 };
 
-/** Sets req.lang and req.t for the screen language. */
-export function language(req, _res, next) {
+/** Sets req.lang and req.t for the screen language, and prevents stale cross-language HTML caching. */
+export function language(req, res, next) {
   req.lang = resolveLang(req);
   req.t = translator(req.lang);
+  res.set({ Vary: 'Cookie', 'Cache-Control': 'private, no-store' });
   next();
 }
 
@@ -115,12 +116,14 @@ export function sameSiteBack(req) {
   try { const u = new URL(ref); return u.host === req.get('host') ? u.pathname + u.search : null; } catch { return null; }
 }
 export function notFound(req, res) {
-  res.status(404).send(authPage({ title: 'Not found', body: html`<div class="panel stack"><h1>Page not found</h1><p class="muted">The page you asked for does not exist.</p><p><a href="/">Go home</a></p></div>` }));
+  const t = req.t || ((x) => x);
+  res.status(404).send(authPage({ title: t('Not found'), lang: req.lang || 'en', body: html`<div class="panel stack"><h1>${t('Page not found')}</h1><p class="muted">${t('The page you asked for does not exist.')}</p><p><a href="/">${t('Go home')}</a></p></div>` }));
 }
 export function errorHandler(err, req, res, _next) {
   const status = err.status || 500;
+  const t = req.t || ((x) => x);
   if (status >= 500) console.error('[error]', req.method, req.originalUrl, err);
-  const msg = err.expose ? err.message : status === 413 ? 'That upload is too large.' : 'Something went wrong on our side. Please try again.';
+  const msg = err.expose ? t(err.message) : status === 413 ? t('That upload is too large.') : t('Something went wrong on our side. Please try again.');
   if (req.get('x-requested-with') === 'upload') return res.status(status).type('text').send(msg);
   if (req.method !== 'GET' && status < 500 && status !== 403 && status !== 402) {
     res.flash?.(msg, 'error');
@@ -128,6 +131,6 @@ export function errorHandler(err, req, res, _next) {
     const fallback = selfGet ? req.originalUrl : req.originalUrl.startsWith('/p') ? '/p' : req.staff ? '/app' : '/login';
     return res.redirect(sameSiteBack(req) || fallback);
   }
-  const heading = status === 403 || status === 402 ? 'Not available' : status === 404 ? 'Not found' : 'Something went wrong';
-  res.status(status).send(authPage({ title: 'Problem', body: html`<div class="panel stack"><h1>${heading}</h1><p class="muted">${msg}</p><p><a href="${req.staff ? '/app' : '/'}" data-back>Go back</a></p></div>` }));
+  const heading = status === 403 || status === 402 ? t('Not available') : status === 404 ? t('Not found') : t('Something went wrong');
+  res.status(status).send(authPage({ title: heading, lang: req.lang || 'en', body: html`<div class="panel stack"><h1>${heading}</h1><p class="muted">${msg}</p><p><a href="${req.staff ? '/app' : '/'}" data-back>${t('Go back')}</a></p></div>` }));
 }

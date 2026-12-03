@@ -1,5 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { db, D, makeClinic } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { createPatientApp } from '../patient-portal/app.js';
@@ -176,4 +177,23 @@ test('structured prescriptions, role guards, and patient portal 3D teeth + Rx PD
   const patRxPdf = await pat.get(`/p/prescriptions/${rxList[0].id}/pdf`);
   assert.equal(patRxPdf.status, 200);
   assert.equal(patRxPdf.headers.get('content-type'), 'application/pdf');
+});
+
+test('3D tooth model file has a mesh for every adult and primary tooth position', () => {
+  const buf = readFileSync(new URL('../public/models/teeth.bin', import.meta.url));
+  assert.equal(buf.toString('ascii', 0, 4), 'SVT1');
+  const headerLength = buf.readUInt32LE(4);
+  const model = JSON.parse(buf.toString('utf8', 8, 8 + headerLength));
+  const dataLength = buf.length - 8 - headerLength;
+  for (const [dentition, perArch] of [['adult', 8], ['primary', 5]]) {
+    for (const arch of ['upper', 'lower']) {
+      const { teeth, gum } = model.layouts[dentition][arch];
+      assert.equal(teeth.length, perArch);
+      for (const name of [gum, ...teeth.map((t) => t.mesh)]) {
+        const m = model.meshes[name];
+        assert.ok(m, `mesh ${name} exists`);
+        assert.ok(m.offset + m.verts * 12 <= dataLength && m.indexOffset + m.indices * 2 <= dataLength, `mesh ${name} fits the file`);
+      }
+    }
+  }
 });

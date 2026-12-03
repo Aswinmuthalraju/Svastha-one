@@ -79,3 +79,14 @@
 | `docs/*` | Added | `svastha-one-blueprint.md`, `svastha-one-implementation-plan.md`, `changes.md`, `testing.md` |
 | `README.md` | Modified | Updated for standalone Patient Portal (`3001`) and 3D Odontogram |
 | `src/routes/public.js`, `scripts/seed.js`, `src/lib/i18n.js` | Modified | Cross-portal link fixes, Patient Portal legal nav isolation, Tamil `My Teeth` key |
+
+---
+
+## UI/UX simplification pass (doctor-first workflow)
+
+- **Navigation:** Today · Appointments · Patients · Lab · Billing · Reports · Settings (Messages/Education live under Settings for roles that have it). Page title now comes first, section tabs second, on every page. The duplicate gear icon is gone (My settings is in the user menu).
+- **Queue:** the Patient/Lab queue is a slide-out drawer (header button, Esc closes) on every page. It no longer takes a permanent column that squeezes the schedule.
+- **Today:** schedule first. Dentist and reception get a one-line "at a glance" strip instead of KPI cards; the owner keeps the four money/no-show cards. Calendar and performance charts are tucked into an expandable section. "Start consult" opens the patient record.
+- **Patient record:** tabs are Overview · Visits & notes · Dental chart · Treatment plan · Prescriptions · Lab · Consent & forms · Billing. A "Visit in progress" banner offers Add note / Dental chart / Prescription / Finish visit. WhatsApp thread, post-op check-in, history and privacy are collapsed on Overview. `?tab=timeline` still works (opens Overview).
+- **Fixes found while testing:** `$ is not defined` in `public/js/app.js` aborted the script on every staff page (menus never closed on outside click); mobile header overflow; mobile pages stretching wider than the screen; language switch unreachable on phones (now in the menu).
+- No routes, permissions, APIs or business logic were changed. New Tamil strings are drafts like the rest.

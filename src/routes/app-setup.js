@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, chip, rupees, planAllows, clinicLogo, ACCENTS } from '../views/layout.js';
+import { staffPage, pageHead, empty, chip, rupees, planAllows, clinicLogo, ACCENTS, subNav, settingsSubNav } from '../views/layout.js';
 import { showDateTime, showLocalDate, localDate, addMonthsDate, nowIso } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
 import { id } from '../lib/ids.js';
@@ -25,6 +25,20 @@ import path from 'node:path';
 
 export const router = Router();
 
+function setupNav(req) {
+  const { clinic, can } = req.staff;
+  return html`${settingsSubNav(req)}${subNav(req, [
+    { href: '/app/setup', label: 'Setup checklist', exact: true },
+    { href: '/app/setup/branding', label: 'Branding' },
+    planAllows(clinic, 'website') && { href: '/app/setup/website', label: 'Website' },
+    { href: '/app/setup/templates', label: 'Templates' },
+    { href: '/app/setup/import', label: 'Import' },
+    { href: '/app/setup/compliance', label: 'Compliance check' },
+    { href: '/app/setup/plan', label: 'Plan and branches' },
+    can('delete') && { href: '/app/setup/deletions', label: 'Deletion log' }
+  ])}`;
+}
+
 /* ---------- checklist ---------- */
 router.get('/setup', guard('setup'), (req, res) => {
   const { clinic } = req.staff; const t = req.t;
@@ -32,7 +46,7 @@ router.get('/setup', guard('setup'), (req, res) => {
   const left = items.filter((i) => !i.done).length;
   res.send(staffPage(req, {
     title: t('Setup checklist'),
-    body: html`${pageHead(t('Setup checklist'), `${items.length - left} of ${items.length} done`, clinic.setup_done_at ? chip('Setup complete', 'ok') : '')}
+    body: html`${setupNav(req)}${pageHead(t('Setup checklist'), `${items.length - left} of ${items.length} done`, clinic.setup_done_at ? chip('Setup complete', 'ok') : '')}
       <section class="panel"><ul class="checklist">${items.map((s) => html`<li class="${s.done ? 'yes' : 'no'}"><span class="mark">${s.done ? '✓' : '·'}</span><span><a href="${s.href}">${s.label}</a></span></li>`)}</ul></section>
       <form method="post" action="/app/setup/complete" style="margin-top:16px"><input type="hidden" name="done" value="${clinic.setup_done_at ? '0' : '1'}"><button class="btn ${clinic.setup_done_at ? 'quiet' : 'primary'}" type="submit">${clinic.setup_done_at ? 'Reopen setup' : 'Mark setup complete'}</button></form>
       <p class="hint">Marking setup complete hides the checklist from the owner's Today screen.</p>`
@@ -49,7 +63,7 @@ router.get('/setup/branding', guard('setup'), (req, res) => {
   const { clinic } = req.staff; const t = req.t;
   res.send(staffPage(req, {
     title: t('Branding'),
-    body: html`${pageHead(t('Branding'), 'Logo, colour and tagline appear on the greeting screen, the app, the website and printed documents.')}
+    body: html`${setupNav(req)}${pageHead(t('Branding'), 'Logo, colour and tagline appear on the greeting screen, the app, the website and printed documents.')}
       <form method="post" action="/app/setup/branding" class="panel stack">${clinic.logo_path ? html`<div class="row">${clinicLogo(clinic, 'logo big')}<label class="check"><input type="checkbox" name="remove" value="1"> <span>Remove logo</span></label></div>` : ''}
         <div class="field"><label for="logofile">Logo <span class="opt">PNG or JPG under 400 KB</span></label><input id="logofile" type="file" accept="image/png,image/jpeg" data-dataurl="#logo" data-max="400000"><input type="hidden" id="logo" name="logo"></div>
         <fieldset class="swatches"><legend>Accent colour</legend>${Object.entries(ACCENTS).map(([k, v]) => html`<label class="swatch accent-${k}"><input type="radio" name="accent" value="${k}" ${k === clinic.accent ? raw('checked') : ''}><span></span>${v}</label>`)}</fieldset>
@@ -88,7 +102,7 @@ router.get('/setup/website', guard('setup', 'website'), (req, res) => {
   const ready = siteReadiness({ clinic, doctors: D.dentists(clinic.id), services: site.services, about: site.about || '' });
   res.send(staffPage(req, {
     title: t('Website'),
-    body: html`${pageHead(t('Website'), 'A factual public page with doctor credentials, services, fee ranges and online booking.',
+    body: html`${setupNav(req)}${pageHead(t('Website'), 'A factual public page with doctor credentials, services, fee ranges and online booking.',
       html`<a class="btn" href="/c/${clinic.slug}" target="_blank" rel="noopener">${site.published ? 'View live site' : 'Preview'}</a>`)}
       <div class="two-col"><form method="post" action="/app/setup/website" class="stack">
         <div class="field"><label for="about">About the clinic</label><textarea id="about" name="about" rows="5" maxlength="1500" placeholder="Where you are, what you treat, who your dentists are. Facts only.">${site.about || ''}</textarea></div>
@@ -131,7 +145,7 @@ router.get('/setup/templates', guard('setup'), (req, res) => {
   const off = templatesOff(clinic);
   res.send(staffPage(req, {
     title: t('Templates'),
-    body: html`${pageHead(t('Templates'), 'Every message is about the patient\'s own care. Register these as utility templates with your WhatsApp provider. Hindi and Tamil wording needs native review.')}
+    body: html`${setupNav(req)}${pageHead(t('Templates'), 'Every message is about the patient\'s own care. Register these as utility templates with your WhatsApp provider. Hindi and Tamil wording needs native review.')}
       <form method="post" action="/app/setup/templates" class="stack">${SWITCHABLE.map((k) => html`<div class="panel"><label class="check"><input type="checkbox" name="on" value="${k}" ${off.includes(k) ? '' : raw('checked')}> <strong>${TEMPLATE_NAMES[k] || k}</strong></label>
         <details style="margin-top:8px"><summary class="small">Show wording</summary><div class="three-col" style="margin-top:8px">${Object.keys(LANGS).map((l) => html`<div><div class="label">${LANGS[l]}</div><p class="bub out pre" lang="${l}">${renderTemplate(k, l, { ...SAMPLE, clinic: clinic.name })}</p></div>`)}</div></details></div>`)}
         <p class="hint">Symptom acknowledgements, sign-in codes and receptionist answers are always on. Turn the receptionist off in Settings, Reminders.</p>
@@ -155,7 +169,7 @@ router.get('/setup/import', guard('setup'), (req, res) => {
   const t = req.t;
   res.send(staffPage(req, {
     title: t('Import'),
-    body: html`${pageHead(t('Import'), 'Bring the existing patient list from any software. Export it as CSV (from Excel: Save As, CSV), match the columns, and paste or choose the file.')}
+    body: html`${setupNav(req)}${pageHead(t('Import'), 'Bring the existing patient list from any software. Export it as CSV (from Excel: Save As, CSV), match the columns, and paste or choose the file.')}
       <div class="two-col"><form method="post" action="/app/setup/import" class="stack panel">
         <div class="field"><label for="file">Choose a CSV file</label><input id="file" type="file" accept=".csv,text/csv" data-fill="#csv"></div>
         <div class="field"><label for="csv">Or paste the rows</label><textarea id="csv" name="csv" rows="10" required spellcheck="false" placeholder="${IMPORT_COLS.join(',')}"></textarea></div>
@@ -209,7 +223,7 @@ router.get('/setup/compliance', guard('setup'), (req, res) => res.send(staffPage
 function compliancePage(req, values, found) {
   const t = req.t;
   const area = (k, label) => html`<div class="field"><label for="c-${k}">${label}</label><textarea id="c-${k}" name="${k}" rows="6" maxlength="20000">${values[k] || ''}</textarea></div>`;
-  return { title: t('Compliance check'), body: html`${pageHead(t('Compliance check'), 'Paste the text from the clinic\'s website, Instagram and Google profile. You get a written list of what to fix. A guidance checklist, not legal advice. Images and videos must be checked by eye.')}
+  return { title: t('Compliance check'), body: html`${setupNav(req)}${pageHead(t('Compliance check'), 'Paste the text from the clinic\'s website, Instagram and Google profile. You get a written list of what to fix. A guidance checklist, not legal advice. Images and videos must be checked by eye.')}
     <form method="post" action="/app/setup/compliance" class="panel stack">${area('website', 'Website text')}${area('instagram', 'Instagram bio and captions')}${area('google', 'Google profile description and posts')}<div class="row"><button class="btn primary" type="submit">Check text</button><button class="btn" type="submit" name="pdf" value="1">Download remediation list (PDF)</button></div></form>
     ${found ? html`<section class="section"><header><h2>${found.length ? `${found.length} item${found.length > 1 ? 's' : ''} to fix` : 'No known issue found'}</h2></header>${found.length ? html`<ul class="list">${found.map((f) => html`<li><span><strong>"${f.match}"</strong> in ${f.field}<br><span class="small muted">${f.label} · ${f.source}. ${FIX[f.rule] || ''}</span></span></li>`)}</ul>` : html`<div class="callout info">A pass means no known phrase was found. It is not a legal clearance.</div>`}</section>` : ''}` };
 }
@@ -230,7 +244,7 @@ router.get('/setup/plan', guard('setup'), (req, res) => {
   const flag = (k, label) => html`<label class="check"><input type="checkbox" name="${k}" value="1" ${clinic[k] ? raw('checked') : ''}> <span>${label}</span></label>`;
   res.send(staffPage(req, {
     title: t('Plan and branches'),
-    body: html`${pageHead(t('Plan and branches'), `Changes apply to ${clinic.name}.`)}
+    body: html`${setupNav(req)}${pageHead(t('Plan and branches'), `Changes apply to ${clinic.name}.`)}
       <div class="two-col"><form method="post" action="/app/setup/plan" class="panel stack"><h2>Plan override</h2>
         <div class="field"><label for="pl">Plan</label><select id="pl" name="plan">${Object.entries(PLANS).map(([k, p]) => html`<option value="${k}" ${k === clinic.plan ? raw('selected') : ''}>${p.name}: ${rupees(quote({ plan: k, branchIndex: branchIndex(clinic), founding: !!clinic.founding }).monthly)} a month before GST</option>`)}</select></div>
         <div class="field"><label for="bc">Billing</label><select id="bc" name="billing_cycle"><option value="monthly">Monthly</option><option value="yearly" ${clinic.billing_cycle === 'yearly' ? raw('selected') : ''}>Yearly (10 months for 12)</option></select></div>
@@ -301,7 +315,7 @@ router.get('/setup/deletions', guard('delete'), (req, res) => {
   const meta = (r) => { try { return JSON.parse(r.meta) || {}; } catch { return {}; } };
   res.send(staffPage(req, {
     title: t('Deletion log'),
-    body: html`${pageHead(t('Deletion log'), 'Every deletion and setup change, with who did it and why.')}
+    body: html`${setupNav(req)}${pageHead(t('Deletion log'), 'Every deletion and setup change, with who did it and why.')}
       ${rows.length ? html`<div class="tablewrap"><table class="cards"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead><tbody>${rows.map((r) => html`<tr><td class="small" data-th="When">${showDateTime(r.created_at)}</td><td data-th="Who">${r.name || r.actor_type}</td><td data-th="Action">${r.action}</td><td class="small mono" data-th="Record">${r.entity ? `${r.entity} ${String(r.entity_id).slice(0, 12)}` : ''}</td><td data-th="Reason">${meta(r).reason || ''}</td></tr>`)}</tbody></table></div>` : empty('Nothing yet', '')}`
   }));
 });

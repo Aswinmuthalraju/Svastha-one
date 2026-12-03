@@ -4,10 +4,11 @@ Draft runbook. Have the breach section checked by a lawyer.
 
 ## Deploy
 1. A server in an **Indian region** with a persistent disk, behind HTTPS (a reverse proxy that sets `X-Forwarded-*`).
-2. Set `NODE_ENV=production`, `BASE_URL`, `SESSION_SECRET`, `FILE_KEY`, `WEBHOOK_SECRET`, `SETUP_TOKEN`. The server refuses to start with weak secrets.
-3. `docker build -t svastha . && docker run -d -p 3000:3000 -v svastha-data:/data --env-file .env svastha`
-4. Open the site and run the setup wizard with the setup token. Then remove `SETUP_TOKEN`.
-5. Monitor `GET /healthz`. Run **one** instance only.
+2. Set `NODE_ENV=production`, `BASE_URL`, `PATIENT_PORTAL_URL`, `SESSION_SECRET`, `FILE_KEY`, `WEBHOOK_SECRET`, `SETUP_TOKEN`. The server refuses to start with weak secrets.
+3. Clinic App: `docker build -t svastha . && docker run -d -p 3000:3000 -v svastha-data:/data --env-file .env svastha`
+4. Standalone Patient Portal (sharing the same `svastha-data:/data` volume): `docker run -d -p 3001:3001 -v svastha-data:/data --env-file .env svastha node patient-portal/server.js`
+5. Open the clinic site and run the setup wizard with the setup token. Then remove `SETUP_TOKEN`.
+6. Monitor `GET /healthz` on both services. Run **one** Clinic App instance only.
 
 ## Backups
 - Daily: `npm run backup /path/outside/the/data/disk` (consistent database copy plus encrypted files).

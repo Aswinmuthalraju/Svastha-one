@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, chip, rupees, roleChip, planAllows } from '../views/layout.js';
+import { staffPage, pageHead, empty, chip, rupees, roleChip, planAllows, settingsSubNav } from '../views/layout.js';
 import { showDateTime, showDateYear } from '../lib/dates.js';
 import { actor, audit } from '../lib/audit.js';
 import { LANGS } from '../lib/templates.js';
@@ -69,7 +69,7 @@ router.get('/settings', guard('settings'), (req, res) => {
   };
   res.send(staffPage(req, {
     title: t('Settings'),
-    body: html`${pageHead(t('Settings'))}<nav class="tabs" aria-label="Settings sections">${TABS.map(([k, l]) => html`<a href="/app/settings?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>${body[tab]()}`
+    body: html`${pageHead(t('Settings'))}${settingsSubNav(req)}<nav class="tabs minor" aria-label="Settings sections">${TABS.map(([k, l]) => html`<a href="/app/settings?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>${body[tab]()}`
   }));
 });
 
@@ -114,7 +114,7 @@ router.get('/team', guard('settings'), (req, res) => {
   const approve = (m) => (canApprove(m) ? chip('Yes', 'ok') : isClinician(m) ? chip('Needs qualification', 'warn') : html`<span class="muted">No</span>`);
   res.send(staffPage(req, {
     title: t('Team'),
-    body: html`${pageHead(t('Team'), 'Dentist names, qualifications and State Dental Council numbers appear on your public website. Roles control what each person can open.')}
+    body: html`${pageHead(t('Team'), 'Dentist names, qualifications and State Dental Council numbers appear on your public website. Roles control what each person can open.')}${settingsSubNav(req)}
       ${gaps.length ? html`<div class="callout" style="margin-bottom:16px"><strong>Credential check.</strong> Missing qualification or council number: ${gaps.map((m) => m.name).join(', ')}.</div>` : ''}
       <div class="tablewrap"><table class="cards"><thead><tr><th>Name</th><th>Role</th><th>Can approve content?</th><th>Status</th></tr></thead><tbody>${members.map((m) => html`<tr><td data-th="Name"><a class="name" href="#m-${m.user_id}">${m.name}</a><div class="small muted">${m.email}</div></td><td data-th="Role">${roleChip(m, t)}</td><td data-th="Approves">${approve(m)}</td><td data-th="Status">${m.active ? chip('Active', 'ok') : chip('Inactive', 'alert')}</td></tr>`)}</tbody></table></div>
       <section class="section"><header><h2>Manage</h2></header><div class="stack">${members.filter((m) => mayManage(req, m)).map((m) => html`<details class="panel" id="m-${m.user_id}" ${gaps.includes(m) ? raw('open') : ''}><summary>${m.name} ${roleChip(m, t)}</summary>
@@ -191,11 +191,11 @@ router.get('/my-settings', (req, res) => {
     title: t('My settings'),
     body: html`${pageHead(t('My settings'), 'These belong to you, not the clinic.')}
       <div class="two-col">
-      <div class="stack"><form method="post" action="/app/my-settings" class="panel stack"><h2>Profile and preferences</h2>
-        <div class="field"><label for="mn">Display name</label><input id="mn" name="name" value="${user.name}" required maxlength="80"></div>
+      <div class="stack"><form method="post" action="/app/my-settings" class="panel stack"><h2>${t('Profile and preferences')}</h2>
+        <div class="field"><label for="mn">${t('Display name')}</label><input id="mn" name="name" value="${user.name}" required maxlength="80"></div>
         ${tamilAvailable() ? html`<div class="field"><label for="ml">${t('Language')}</label><select id="ml" name="ui_lang">${Object.entries(UI_LANGS).map(([k, v]) => html`<option value="${k}" ${k === req.lang ? raw('selected') : ''}>${v}</option>`)}</select><div class="hint">Screen language only. Patient messages keep each patient's language.</div></div>` : ''}
         ${role === 'owner' ? html`<div class="field"><label for="mp">My mobile for summaries</label><input id="mp" name="phone" inputmode="tel" value="${user.phone || ''}"></div>` : ''}
-        ${role === 'front_desk' ? html`<div class="field"><label for="qv">Queue view</label><select id="qv" name="queueView"><option value="board">Board</option><option value="list" ${prefs.queueView === 'list' ? raw('selected') : ''}>List</option></select></div>` : ''}
+        ${role === 'front_desk' ? html`<div class="field"><label for="qv">Queue view</label><select id="qv" name="queueView"><option value="board">${t('Board')}</option><option value="list" ${prefs.queueView === 'list' ? raw('selected') : ''}>${t('List')}</option></select></div>` : ''}
         ${PREFS[role].map(([k, label]) => html`<label class="check"><input type="checkbox" name="${k}" value="1" ${prefs[k] ? raw('checked') : ''}> <span>${label}</span></label>`)}
         ${role === 'lab' ? html`<div class="field"><label for="lfo">Lab report footer or bench label</label><input id="lfo" name="labFooter" value="${prefs.labFooter || ''}" maxlength="120" placeholder="In-house lab, bench 1"></div>` : ''}
         ${clinician ? html`<div class="field"><label for="sig">Prescription signature line</label><input id="sig" name="signature_line" value="${membership.signature_line || ''}" maxlength="200" placeholder="${[user.name, membership.qualification, membership.council_reg && `Reg. No. ${membership.council_reg}`].filter(Boolean).join(', ')}"></div><div class="field"><label for="pon">Default post-op instructions</label><textarea id="pon" name="postop_note" rows="4" maxlength="2000">${membership.postop_note || ''}</textarea><div class="hint">Pre-fills new prescriptions and notes.</div></div>` : ''}
@@ -204,8 +204,8 @@ router.get('/my-settings', (req, res) => {
         ${clinician || role === 'dentist' ? html`<section class="panel"><h2>My credentials</h2><dl class="kv" style="margin-top:10px"><dt>Qualification</dt><dd>${membership.qualification || html`<span class="muted">Not recorded</span>`}</dd><dt>Council registration</dt><dd class="mono">${membership.council_reg || 'Not recorded'}</dd></dl><p class="hint">${role === 'owner' ? 'The admin verifies changes.' : 'The clinic owner or admin changes these.'}</p></section>` : ''}
         ${role === 'owner' ? html`<section class="panel"><h2>Plan</h2><p style="margin-top:8px">${PLANS[clinic.plan].name} · <a href="/app/settings?tab=plan">See plan and billing</a></p></section>` : ''}
         ${role === 'admin' ? html`<section class="panel"><h2>Audit</h2><p style="margin-top:8px"><a href="/app/setup/deletions">Deletion log</a> · <a href="/app/settings?tab=activity">Activity log</a></p></section>` : ''}
-        <form method="post" action="/app/my-settings/password" class="panel stack"><h2>Change password</h2><div class="field"><label for="cur">Current password</label><input id="cur" name="current" type="password" required autocomplete="current-password"></div><div class="field"><label for="np">New password</label><input id="np" name="password" type="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label for="np2">Repeat new password</label><input id="np2" name="confirm" type="password" minlength="8" required autocomplete="new-password"></div><div><button class="btn" type="submit">Change password</button></div></form>
-        ${['admin', 'owner'].includes(role) ? html`<form method="post" action="/app/my-settings/email" class="panel stack"><h2>Change email</h2><div class="field"><label for="em">New email</label><input id="em" name="email" type="email" value="${user.email}" required></div><div class="field"><label for="emp">Current password</label><input id="emp" name="current" type="password" required autocomplete="current-password"></div><div><button class="btn" type="submit">Change email</button></div></form>` : ''}
+        <form method="post" action="/app/my-settings/password" class="panel stack"><h2>${t('Change password')}</h2><div class="field"><label for="cur">${t('Current password')}</label><input id="cur" name="current" type="password" required autocomplete="current-password"></div><div class="field"><label for="np">${t('New password')}</label><input id="np" name="password" type="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label for="np2">${t('Repeat new password')}</label><input id="np2" name="confirm" type="password" minlength="8" required autocomplete="new-password"></div><div><button class="btn" type="submit">${t('Change password')}</button></div></form>
+        ${['admin', 'owner'].includes(role) ? html`<form method="post" action="/app/my-settings/email" class="panel stack"><h2>${t('Change email')}</h2><div class="field"><label for="em">${t('New email')}</label><input id="em" name="email" type="email" value="${user.email}" required></div><div class="field"><label for="emp">${t('Current password')}</label><input id="emp" name="current" type="password" required autocomplete="current-password"></div><div><button class="btn" type="submit">${t('Change email')}</button></div></form>` : ''}
       </div></div>`
   }));
 });

@@ -3,7 +3,7 @@ import { html, raw } from '../lib/html.js';
 import * as db from '../db.js';
 import * as D from '../domain.js';
 import { guard } from '../middleware.js';
-import { staffPage, pageHead, empty, statusChip, icon, rupees, stat } from '../views/layout.js';
+import { staffPage, pageHead, empty, statusChip, icon, rupees, stat, billingSubNav } from '../views/layout.js';
 import { patientSelect, deleteControl } from '../views/components.js';
 import { kpiStrip } from '../views/bento.js';
 import { showDateYear, showDateTime, showLocalDate, localDate, addMonthsDate } from '../lib/dates.js';
@@ -69,7 +69,7 @@ router.get('/billing', guard('billing'), (req, res) => {
   ];
   res.send(staffPage(req, {
     title: t('Billing'),
-    body: html`${pageHead(t('Billing'), 'Make bills and record how patients paid.', req.staff.can('settings') ? html`<a class="btn" href="/app/billing/fees">Fee schedule</a>` : '')}
+    body: html`${pageHead(t('Billing'), 'Make bills and record how patients paid.', req.staff.can('settings') ? html`<a class="btn" href="/app/billing/fees">Fee schedule</a>` : '')}${billingSubNav(req)}
       ${kpiStrip(billKpis)}
       <div class="row between" style="margin:18px 0 14px;align-items:center"><nav class="tabs" style="margin:0" aria-label="Filter">${tab('all', 'All')}${tab('open', 'Open')}${tab('paid', 'Paid')}${tab('void', 'Void')}</nav>
         <a class="btn primary" href="/app/billing?new=1#new-bill">${icon('plus')} New bill</a></div>
@@ -82,7 +82,7 @@ router.get('/billing/fees', guard('settings'), (req, res) => {
   const fees = B.listFeeSchedule(req.staff.clinic.id);
   res.send(staffPage(req, {
     title: 'Fee schedule',
-    body: html`${pageHead('Fee schedule', 'Clinic-specific consultation and treatment prices used as defaults when billing.', html`<a class="btn" href="/app/billing">Back to Billing</a>`)}
+    body: html`${pageHead('Fee schedule', 'Clinic-specific consultation and treatment prices used as defaults when billing.', html`<a class="btn" href="/app/billing">Back to Billing</a>`)}${billingSubNav(req)}
       <form method="post" action="/app/billing/fees" class="panel stack" style="margin-bottom:16px">
         <div class="form-grid">
           <div class="field"><label for="ft">Type</label><select id="ft" name="itemType">${Object.entries(B.FEE_TYPES).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div>
@@ -180,7 +180,7 @@ router.get('/finance', guard('finance'), (req, res) => {
   const max = Math.max(1, ...trend.flatMap((x) => [x.income, x.expenses]));
   res.send(staffPage(req, {
     title: t('Income and expenses'),
-    body: html`${pageHead(t('Income and expenses'), `${showLocalDate(`${month}-01`).replace(/^\d+ /, '')} · money actually received and spent`, html`<a class="btn" href="/app/finance?month=${shift(-1)}">Previous</a><a class="btn" href="/app/finance?month=${shift(1)}">Next</a><a class="btn" href="/app/finance.csv?month=${month}">Export CSV</a>`)}
+    body: html`${pageHead(t('Income and expenses'), `${showLocalDate(`${month}-01`).replace(/^\d+ /, '')} · money actually received and spent`, html`<a class="btn" href="/app/finance?month=${shift(-1)}">Previous</a><a class="btn" href="/app/finance?month=${shift(1)}">Next</a><a class="btn" href="/app/finance.csv?month=${month}">Export CSV</a>`)}${billingSubNav(req)}
       ${kpiStrip([
         { label: 'Received', value: rupees(f.income), delta: 'Payments recorded', deltaKind: 'good', barLabel: 'Inflow', barPct: f.income + f.expenses ? Math.round((f.income / (f.income + f.expenses)) * 100) : 100, barColor: 'mint' },
         { label: 'Spent', value: rupees(f.expenses), delta: `${rows.length} expenses`, barLabel: 'Expense ratio', barPct: f.income + f.expenses ? Math.round((f.expenses / (f.income + f.expenses)) * 100) : 0, barColor: 'lime' },

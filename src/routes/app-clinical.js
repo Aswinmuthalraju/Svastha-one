@@ -31,7 +31,7 @@ const openLink = (d) => (d.path ? html`<a class="btn sm" href="${signFileLink(d.
 const readOnly = (what) => html`<div class="callout info">${what}</div>`;
 
 /* ================= records ================= */
-export function recordsTab(req, p) {
+export function recordsTab(req, p, mode = 'notes') {
   const { clinic, can, membership } = req.staff;
   const rxList = Rx.listPrescriptions(clinic.id, p.id);
   const rxMain = rxList.filter((r) => !r.addendum_of);
@@ -68,35 +68,41 @@ export function recordsTab(req, p) {
     ${addenda.filter((a) => a.addendum_of === d.id).reverse().map((a) => html`<div class="addendum"><div class="small muted">Correction · ${showDateTime(a.created_at)} · ${a.author || ''}</div><p class="pre">${a.body}</p>${deleteControl(req, 'document', a.id, 'this correction')}</div>`)}
     ${can('clinical') && d.body !== null && !d.path ? html`<details style="margin-top:8px"><summary class="btn sm quiet">Add correction</summary><form method="post" action="/app/documents/${d.id}/addendum" class="stack" style="margin-top:8px"><div class="field"><label for="ad-${d.id}">Correction or addendum</label><textarea id="ad-${d.id}" name="body" required></textarea><div class="hint">The original stays as written.</div></div><button class="btn sm primary" type="submit">Save correction</button></form></details>` : ''}
   </article>`;
+  const readOnlyBox = html`<div style="margin-bottom:16px">${readOnly('Records are added by the clinic\'s dentist. You can open and print them for the patient.')}</div>`;
+  if (mode === 'rx') {
+    return html`${can('clinical') ? html`<div class="stack" style="margin-bottom:20px">
+        <details class="panel"><summary>${icon('plus')} Issue prescription</summary>
+          <form method="post" action="/app/patients/${p.id}/prescriptions" class="stack" style="margin-top:12px">
+            <div class="field"><label for="rxd">Diagnosis / indication <span class="opt">optional</span></label><input id="rxd" name="diagnosis" placeholder="Acute pulpitis, tooth 36"></div>
+            <div class="tablewrap"><table class="lines"><thead><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Duration</th><th>Instructions</th></tr></thead><tbody>
+              ${[0, 1, 2, 3, 4].map((i) => html`<tr><td><input name="medicine" aria-label="Medicine ${i + 1}" placeholder="${i === 0 ? 'Amoxicillin' : i === 1 ? 'Ibuprofen' : ''}" ${i === 0 ? raw('required') : ''}></td><td><input name="dose" aria-label="Dose ${i + 1}" placeholder="500 mg"></td><td><input name="frequency" aria-label="Frequency ${i + 1}" placeholder="1-0-1"></td><td><input name="duration" aria-label="Duration ${i + 1}" placeholder="5 days"></td><td><input name="instructions" aria-label="Instructions ${i + 1}" placeholder="After food"></td></tr>`)}
+            </tbody></table></div>
+            <div class="field"><label for="rxadv">Advice <span class="opt">optional</span></label><textarea id="rxadv" name="advice" rows="2">${membership.postop_note || ''}</textarea></div>
+            <label class="check"><input type="checkbox" name="shared" value="1" checked> <span>Send to the patient portal</span></label>
+            ${p.opt_in ? html`<label class="check"><input type="checkbox" name="notify" value="1"> <span>Notify patient on WhatsApp (secure portal link only)</span></label>` : ''}
+            <div><button class="btn primary" type="submit">Issue prescription</button></div></form></details>
+      </div>` : readOnlyBox}
+    ${rxMain.length ? html`<div class="stack">${rxMain.map(rxCard)}</div>` : empty('No prescriptions yet', can('clinical') ? 'Use Issue prescription above to write one.' : 'Prescriptions issued by the dentist appear here.')}`;
+  }
   return html`${can('clinical') ? html`
-      <details class="panel" style="margin-bottom:16px"><summary>${icon('plus')} Issue a structured prescription</summary>
-        <form method="post" action="/app/patients/${p.id}/prescriptions" class="stack" style="margin-top:12px">
-          <div class="field"><label for="rxd">Diagnosis / indication <span class="opt">optional</span></label><input id="rxd" name="diagnosis" placeholder="Acute pulpitis, tooth 36"></div>
-          <div class="tablewrap"><table class="lines"><thead><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Duration</th><th>Instructions</th></tr></thead><tbody>
-            ${[0, 1, 2, 3, 4].map((i) => html`<tr><td><input name="medicine" aria-label="Medicine ${i + 1}" placeholder="${i === 0 ? 'Amoxicillin' : i === 1 ? 'Ibuprofen' : ''}" ${i === 0 ? raw('required') : ''}></td><td><input name="dose" aria-label="Dose ${i + 1}" placeholder="500 mg"></td><td><input name="frequency" aria-label="Frequency ${i + 1}" placeholder="1-0-1"></td><td><input name="duration" aria-label="Duration ${i + 1}" placeholder="5 days"></td><td><input name="instructions" aria-label="Instructions ${i + 1}" placeholder="After food"></td></tr>`)}
-          </tbody></table></div>
-          <div class="field"><label for="rxadv">Advice <span class="opt">optional</span></label><textarea id="rxadv" name="advice" rows="2">${membership.postop_note || ''}</textarea></div>
-          <label class="check"><input type="checkbox" name="shared" value="1" checked> <span>Send to the patient portal</span></label>
-          ${p.opt_in ? html`<label class="check"><input type="checkbox" name="notify" value="1"> <span>Notify patient on WhatsApp (secure portal link only)</span></label>` : ''}
-          <div><button class="btn primary" type="submit">Issue prescription</button></div></form></details>
-      <div class="two-col" style="margin-bottom:20px">
-      <details class="panel"><summary>${icon('plus')} Write a prescription or note</summary>
-        <form method="post" action="/app/patients/${p.id}/documents" class="stack" style="margin-top:12px">
-          <div class="field"><label for="dk">Type</label><select id="dk" name="kind"><option value="prescription">Prescription</option><option value="report">Report</option><option value="note">Clinical note</option></select></div>
-          <div class="field"><label for="dt">Title</label><input id="dt" name="title" required placeholder="Post-extraction prescription"></div>
-          <div class="field"><label for="db">Details</label><textarea id="db" name="body" rows="6" required>${membership.postop_note || ''}</textarea></div>
-          <label class="check"><input type="checkbox" name="shared" value="1" checked> <span>Show in the patient's app</span></label>
-          <div><button class="btn primary" type="submit">Save</button></div></form></details>
-      <details class="panel"><summary>${icon('upload')} Upload an X-ray or report</summary>
-        <form class="stack" style="margin-top:12px" data-upload="/app/patients/${p.id}/documents/upload">
-          <div class="field"><label for="uf">File <span class="opt">PDF, JPG, PNG or WebP, up to 10 MB</span></label><input id="uf" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required></div>
-          <div class="field"><label for="ut">Title</label><input id="ut" name="title" required placeholder="OPG X-ray"></div>
-          <div class="field"><label for="uk">Type</label><select id="uk" name="kind"><option value="xray">X-ray</option><option value="report">Report</option><option value="prescription">Prescription</option></select></div>
-          <label class="check"><input type="checkbox" name="shared" checked> <span>Show in the patient's app</span></label>
-          <div><button class="btn primary" type="submit">Upload</button> <span class="small muted" data-upload-status role="status"></span></div></form></details></div>`
-    : html`<div style="margin-bottom:16px">${readOnly('Records are added by the clinic\'s dentist. You can open and print them for the patient.')}</div>`}
-    ${rxMain.map(rxCard)}
-    ${main.length || rxMain.length ? main.map(item) : empty('No records', 'Prescriptions, notes, X-rays and reports appear here.')}`;
+      <div class="stack" style="margin-bottom:20px">
+        <div class="two-col">
+        <details class="panel"><summary>${icon('plus')} Add clinical note or report</summary>
+          <form method="post" action="/app/patients/${p.id}/documents" class="stack" style="margin-top:12px">
+            <div class="field"><label for="dk">Type</label><select id="dk" name="kind"><option value="note">Clinical note</option><option value="report">Report</option><option value="prescription">Free-text prescription</option></select></div>
+            <div class="field"><label for="dt">Title</label><input id="dt" name="title" required placeholder="Consultation note"></div>
+            <div class="field"><label for="db">Details</label><textarea id="db" name="body" rows="5" required>${membership.postop_note || ''}</textarea></div>
+            <label class="check"><input type="checkbox" name="shared" value="1" checked> <span>Show in the patient's app</span></label>
+            <div><button class="btn primary" type="submit">Save</button></div></form></details>
+        <details class="panel"><summary>${icon('upload')} Upload X-ray or file</summary>
+          <form class="stack" style="margin-top:12px" data-upload="/app/patients/${p.id}/documents/upload">
+            <div class="field"><label for="uf">File <span class="opt">PDF, JPG, PNG or WebP, up to 10 MB</span></label><input id="uf" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required></div>
+            <div class="field"><label for="ut">Title</label><input id="ut" name="title" required placeholder="OPG X-ray"></div>
+            <div class="field"><label for="uk">Type</label><select id="uk" name="kind"><option value="xray">X-ray</option><option value="report">Report</option><option value="prescription">Prescription</option></select></div>
+            <label class="check"><input type="checkbox" name="shared" checked> <span>Show in the patient's app</span></label>
+            <div><button class="btn primary" type="submit">Upload</button> <span class="small muted" data-upload-status role="status"></span></div></form></details></div>
+      </div>` : readOnlyBox}
+    ${main.length ? html`<div class="stack">${main.map(item)}</div>` : empty('No notes yet', 'Clinical notes, X-rays and reports appear here.')}`;
 }
 
 router.post('/patients/:id/documents', guard('clinical'), (req, res) => {
@@ -170,7 +176,7 @@ router.post('/patients/:id/prescriptions', guard('clinical'), async (req, res) =
     await sendTemplate({ clinic: req.staff.clinic, patient: p, template: 'booking_link', vars: { link: `${config.patientPortalUrl}/p/records` }, ref: { type: 'prescription', id: rx.id } });
   }
   res.flash(`Prescription ${rx.prescription_number} issued.`);
-  res.redirect(`/app/patients/${p.id}?tab=records`);
+  res.redirect(`/app/patients/${p.id}?tab=rx`);
 });
 
 router.post('/prescriptions/:id/amend', guard('clinical'), (req, res) => {
@@ -185,7 +191,7 @@ router.post('/prescriptions/:id/amend', guard('clinical'), (req, res) => {
     advice: req.body.advice, items, shared: !!orig.shared, addendumOf: orig.id
   }, req.staff.user.id, by(req));
   res.flash(`Amendment ${rx.prescription_number} issued.`);
-  res.redirect(`/app/patients/${p.id}?tab=records`);
+  res.redirect(`/app/patients/${p.id}?tab=rx`);
 });
 
 router.get('/prescriptions/:id/pdf', guard('records_view'), async (req, res) => {
@@ -212,8 +218,8 @@ export function teethTab(req, p) {
   const fees = Billing.listFeeSchedule(clinic.id).filter((f) => f.item_type === 'treatment');
   const arches = Teeth.ARCHES[dentition];
 
-  return html`<div class="row between" style="margin-bottom:12px"><nav class="seg" aria-label="Dentition"><a href="/app/patients/${p.id}?tab=teeth" ${primary ? '' : raw('aria-current="page"')}>Adult (32)</a><a href="/app/patients/${p.id}?tab=teeth&set=primary" ${primary ? raw('aria-current="page"') : ''}>Primary (20)</a></nav><span class="small muted">3D Odontogram (FDI). Missing teeth appear as ghost outlines for planning.</span></div>
-    ${odontogramWidget({ payload, picked, baseUrl: base, forPatient: false })}
+  return html`<div class="row between" style="margin-bottom:12px"><nav class="seg" aria-label="Dentition"><a href="/app/patients/${p.id}?tab=teeth" ${primary ? '' : raw('aria-current="page"')}">${req.t('Adult')} (32)</a><a href="/app/patients/${p.id}?tab=teeth&set=primary" ${primary ? raw('aria-current="page"') : ''}>${req.t('Primary')} (20)</a></nav><span class="small muted">3D Odontogram (FDI). Missing teeth appear as ghost outlines for planning.</span></div>
+    ${odontogramWidget({ payload, picked, baseUrl: base, forPatient: false, t: req.t })}
 
     ${can('clinical') ? html`<details class="panel" style="margin-top:16px"><summary>${icon('plus')} Add an extra (supernumerary) tooth</summary>
       <form method="post" action="/app/patients/${p.id}/teeth/extra" class="form-grid" style="margin-top:12px;align-items:end">

@@ -117,7 +117,7 @@ test('staff can add a patient, start a treatment and schedule a sitting', async 
 test('every staff page renders (and plan-gated pages are gated)', async () => {
   for (const p of ['/app', '/app?view=chair', '/app/queue', '/app/queue?view=list', '/app/calls', '/app/appointments', '/app/patients', `/app/patients/${patientId}`, '/app/treatments', '/app/lab', '/app/recalls', '/app/reports', '/app/messages', '/app/billing', '/app/finance', '/app/content', '/app/team', '/app/settings', '/app/settings?tab=plan', '/app/settings?tab=activity', '/app/my-settings', '/app/reports.csv'])
     ok(await staff.get(p), p);
-  for (const tab of ['overview', 'treatments', 'records', 'teeth', 'lab', 'consent', 'billing', 'timeline']) ok(await staff.get(`/app/patients/${patientId}?tab=${tab}`), tab);
+  for (const tab of ['overview', 'treatments', 'records', 'rx', 'teeth', 'lab', 'consent', 'billing', 'timeline']) ok(await staff.get(`/app/patients/${patientId}?tab=${tab}`), tab);
   for (const p of ['/app/setup', '/app/setup/branding', '/app/setup/templates', '/app/setup/import', '/app/setup/compliance', '/app/setup/plan', '/app/setup/deletions', '/app/locations']) {
     ok(await admin.get(p), p);
     if (p.startsWith('/app/setup')) assert.equal((await staff.get(p)).status, 403, `owner cannot open ${p}`);
@@ -313,4 +313,28 @@ test('erasure: patient request needs owner approval, then the admin erases', asy
   assert.equal(db.get('SELECT COUNT(*) AS n FROM documents WHERE patient_id = ?', patientId).n, 0);
   assert.ok(db.get("SELECT 1 FROM audit_log WHERE action = 'patient.erase'"));
   assert.equal((await staff.get(`/app/patients/${patientId}`)).status, 404);
+});
+
+test('redesigned navigation: no More dump, contextual subnav, and full-width non-queue pages', async () => {
+  const today = await staff.get('/app');
+  assert.equal(today.status, 200);
+  assert.doesNotMatch(today.text_, /class="d-more/, 'no More dropdown clutter');
+  assert.match(today.text_, /d-shell--wide/, 'queue is a drawer, never a column squeezing Today');
+  assert.match(today.text_, /data-rail-toggle/, 'queue drawer can be opened from the header');
+  assert.match(today.text_, /more-insights/, 'analytics are tucked into an expandable section');
+
+  const billing = await staff.get('/app/billing');
+  assert.equal(billing.status, 200);
+  assert.match(billing.text_, /d-shell--wide/, 'Billing uses full-width workspace');
+  assert.match(billing.text_, /aria-label="Section navigation"/, 'Billing has contextual sub-navigation');
+
+  const settings = await staff.get('/app/settings');
+  assert.equal(settings.status, 200);
+  assert.match(settings.text_, /d-shell--wide/);
+  assert.match(settings.text_, /\/app\/team/);
+
+  const setup = await admin.get('/app/setup');
+  assert.equal(setup.status, 200);
+  assert.match(setup.text_, /\/app\/setup\/branding/);
+  assert.match(setup.text_, /\/app\/setup\/deletions/);
 });

@@ -32,13 +32,13 @@ router.get('/login', (req, res) => {
   const last = req.query.switch ? null : readLastPatient(req);
   const prefill = typeof req.query.phone === 'string' ? req.query.phone : (last?.phone ? last.phone.slice(3) : '');
   res.send(ptAuth({
-    title: 'Patient sign in', lang: req.lang,
-    body: html`<div class="panel stack"><h1>Your visits and records</h1>
-      ${last && prefill ? html`<p class="muted">Welcome back, <strong>${last.name.split(' ')[0]}</strong>. Tap Send code to get a 6-digit WhatsApp code. <a href="/p/login?switch=1">Use a different number</a></p>`
+    title: req.t('Patient sign in'), lang: req.lang,
+    body: html`<div class="panel stack"><h1>${req.t('Patient sign in')}</h1>
+      ${last && prefill ? html`<p class="muted">${req.t('Welcome back, ')}<strong>${last.name.split(' ')[0]}</strong>. <a href="/p/login?switch=1">${req.t('Use a different number')}</a></p>`
         : html`<p class="muted">Enter the mobile number you gave your clinic. We send a 6-digit code on WhatsApp.</p>`}
       ${req.flash ? html`<div class="flash error" role="alert">${req.flash.msg}</div>` : ''}
-      <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" value="${prefill}" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
-      <button class="btn primary block" type="submit" style="min-height:46px">Send code</button></form></div>`
+      <form method="post" action="/p/login" class="stack"><div class="field"><label for="phone">${req.t('Mobile number')}</label><input id="phone" name="phone" value="${prefill}" inputmode="tel" autocomplete="tel" placeholder="98400 12345" required autofocus></div>
+      <button class="btn primary block" type="submit" style="min-height:46px">${req.t('Send code')}</button></form></div>`
   }));
 });
 
@@ -64,12 +64,12 @@ router.get('/verify', (req, res) => {
   const phone = normalizePhone(req.query.phone);
   if (!phone) return res.redirect('/p/login');
   res.send(ptAuth({
-    title: 'Enter code',
-    body: html`<div class="panel stack"><h1>Enter your code</h1><p class="muted">If ${maskPhone(phone)} is registered with a clinic, a code is on its way on WhatsApp.</p>
+    title: req.t('Enter your code'), lang: req.lang,
+    body: html`<div class="panel stack"><h1>${req.t('Enter your code')}</h1><p class="muted">If ${maskPhone(phone)} is registered with a clinic, a code is on its way on WhatsApp.</p>
       ${req.flash ? html`<div class="flash ${req.flash.type === 'error' ? 'error' : ''}" role="status">${req.flash.msg}</div>` : ''}
       <form method="post" action="/p/verify" class="stack"><input type="hidden" name="phone" value="${phone}">
-      <div class="field"><label for="code">6-digit code</label><input id="code" name="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>
-      <button class="btn primary block" type="submit" style="min-height:46px">Sign in</button></form><p class="small"><a href="/p/login">Use a different number</a></p></div>`
+      <div class="field"><label for="code">${req.t('6-digit code')}</label><input id="code" name="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>
+      <button class="btn primary block" type="submit" style="min-height:46px">${req.t('Sign in')}</button></form><p class="small"><a href="/p/login">${req.t('Use a different number')}</a></p></div>`
   }));
 });
 
@@ -103,7 +103,7 @@ router.post('/forget', (_req, res) => {
   res.clearCookie('sv_last_patient', { path: '/' });
   res.redirect('/');
 });
-router.get('/offline', (req, res) => res.send(ptAuth({ title: 'Offline', body: html`<div class="panel stack"><h1>You are offline</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">Try again</a></div>` })));
+router.get('/offline', (req, res) => res.send(ptAuth({ title: req.t('You are offline'), lang: req.lang, body: html`<div class="panel stack"><h1>${req.t('You are offline')}</h1><p class="muted">Pages you opened recently still work. Reconnect to see anything new.</p><a class="btn" href="/p">${req.t('Try again')}</a></div>` })));
 
 /* ---------- consent signing on the patient's own phone: the one-time link is the credential ---------- */
 const linkForm = (req) => {
@@ -346,15 +346,16 @@ router.get('/teeth', (req, res) => {
   const dentition = req.query.set === 'primary' ? 'primary' : 'adult';
   const payload = Teeth.buildChartPayload(clinic.id, p.id, dentition, { forPatient: true });
   const noted = payload.teeth.filter((t) => t.condition !== 'healthy' || t.patientNote);
+  const t = req.t;
   res.send(patientPage(req, {
     clinic, title: 'My Teeth', tab: 'teeth', patient: p, alerts: ptAlerts(clinic, p),
     body: html`${whoSwitch(req, p, '/p/teeth')}
       <div class="pa-banner-lavender">
-        <div class="pa-banner-left"><span class="pa-banner-ico">${icon('tooth')}</span><div><strong>${req.t('My Teeth')}</strong><small>${clinic.name}</small></div></div>
-        <nav class="seg" aria-label="Dentition"><a href="/p/teeth?who=${p.id}" ${dentition === 'adult' ? raw('aria-current="page"') : ''}>Adult</a><a href="/p/teeth?who=${p.id}&set=primary" ${dentition === 'primary' ? raw('aria-current="page"') : ''}>Primary</a></nav>
+        <div class="pa-banner-left"><span class="pa-banner-ico">${icon('tooth')}</span><div><strong>${t('My Teeth')}</strong><small>${clinic.name}</small></div></div>
+        <nav class="seg" aria-label="Dentition"><a href="/p/teeth?who=${p.id}" ${dentition === 'adult' ? raw('aria-current="page"') : ''}>${t('Adult')}</a><a href="/p/teeth?who=${p.id}&set=primary" ${dentition === 'primary' ? raw('aria-current="page"') : ''}>${t('Primary')}</a></nav>
       </div>
-      ${odontogramWidget({ payload, forPatient: true })}
-      ${noted.length ? html`<div class="pa-sec-head"><h3>${req.t('Dentist notes')}</h3></div><section class="pa-list-card">${noted.map((t) => html`<div class="pa-list-row"><div class="pa-row-left"><span class="pa-row-ico">${icon('tooth')}</span><div class="pa-row-text"><strong>Tooth ${t.code}${t.isExtra ? ` (${t.positionLabel})` : ''}</strong><small>${t.label}${t.patientNote ? ` · ${t.patientNote}` : ''}</small></div></div></div>`)}</section>` : ''}`
+      ${odontogramWidget({ payload, forPatient: true, t })}
+      ${noted.length ? html`<div class="pa-sec-head"><h3>${t('Dentist notes')}</h3></div><section class="pa-list-card">${noted.map((x) => html`<div class="pa-list-row"><div class="pa-row-left"><span class="pa-row-ico">${icon('tooth')}</span><div class="pa-row-text"><strong>${t('Tooth')} ${x.code}${x.isExtra ? ` (${x.positionLabel})` : ''}</strong><small>${t(x.label)}${x.patientNote ? ` · ${x.patientNote}` : ''}</small></div></div></div>`)}</section>` : ''}`
   }));
 });
 
